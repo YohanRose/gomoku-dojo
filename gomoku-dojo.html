@@ -1,0 +1,3273 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>五目並べ道場</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="オフラインで動く五目並べ・連珠の練習アプリ。ローカルAIとの対局、勝ち筋・負け筋の検討、振り返り、詰め問題。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@600;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+/* Layout: 盤が主役。広い画面では盤と「書見台」パネルを横並び、狭い画面では縦に積む */
+:root {
+  --bg: #e7eae6;
+  --surface: #f7f8f5;
+  --surface-2: #edf0eb;
+  --ink: #1c2320;
+  --muted: #59635e;
+  --rule: #cdd3ce;
+  --accent: #2a4a7b;
+  --accent-ink: #ffffff;
+  --accent-soft: #dde5f1;
+  --win: #1f7046;
+  --win-soft: #dbeee2;
+  --lose: #ab3131;
+  --lose-soft: #f5dfdc;
+  --warn: #8a5f00;
+  --warn-soft: #f5ead0;
+  --board: #ddb46d;
+  --board-2: #cc9c50;
+  --board-line: #3b2a14;
+  --board-label: #5b4222;
+  --shadow: 0 1px 2px rgba(20, 32, 26, .08), 0 10px 30px rgba(20, 32, 26, .08);
+  --font-display: "Shippori Mincho B1", "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", serif;
+  --font-body: "Zen Kaku Gothic New", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", "Noto Sans JP", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --r: 12px;
+  --dot-ring: rgba(0, 0, 0, .25);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111513; --surface: #191e1b; --surface-2: #1f2522; --ink: #e3e8e4; --muted: #9ba59f; --rule: #2d3631;
+    --accent: #93b3ea; --accent-ink: #0d1829; --accent-soft: #1e2a3c;
+    --win: #63c890; --win-soft: #16301f; --lose: #f08585; --lose-soft: #3a1c1c; --warn: #e6b752; --warn-soft: #33290f;
+    --board: #c99f5b; --board-2: #b38643; --board-line: #2a1c0b; --board-label: #4a3418;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 10px 30px rgba(0, 0, 0, .35);
+    --dot-ring: #9ba59f;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111513; --surface: #191e1b; --surface-2: #1f2522; --ink: #e3e8e4; --muted: #9ba59f; --rule: #2d3631;
+  --accent: #93b3ea; --accent-ink: #0d1829; --accent-soft: #1e2a3c;
+  --win: #63c890; --win-soft: #16301f; --lose: #f08585; --lose-soft: #3a1c1c; --warn: #e6b752; --warn-soft: #33290f;
+  --board: #c99f5b; --board-2: #b38643; --board-line: #2a1c0b; --board-label: #4a3418;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 10px 30px rgba(0, 0, 0, .35);
+  --dot-ring: #9ba59f;
+  color-scheme: dark;
+}
+[hidden] { display: none !important; }
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--ink);
+  font-family: var(--font-body); font-size: 15px; line-height: 1.6;
+  -webkit-text-size-adjust: 100%;
+}
+button, select, textarea, input { font: inherit; color: inherit; }
+svg { fill: currentColor; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.shell {
+  max-width: 1280px; margin: 0 auto;
+  padding-block: 10px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.top { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; padding-block: 6px 14px; }
+.brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.brand-mark { width: 38px; height: 38px; flex: none; }
+.brand h1 { font-family: var(--font-display); font-weight: 800; font-size: 1.55rem; line-height: 1.1; margin: 0; letter-spacing: .04em; }
+.brand p { margin: 2px 0 0; color: var(--muted); font-size: .8rem; letter-spacing: .02em; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { font-size: .78rem; padding: 3px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--rule); color: var(--muted); white-space: nowrap; }
+.chip b { color: var(--ink); font-weight: 700; }
+.chip.offline::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--win); margin-right: 6px; vertical-align: 1px; }
+
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(330px, 410px); gap: 20px; align-items: start; }
+@media (max-width: 920px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+
+.board-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.board-wrap {
+  position: relative; width: min(100%, max(320px, calc(100svh - 270px))); max-width: 100%;
+  aspect-ratio: 1 / 1; margin-inline: auto; border-radius: 10px;
+  box-shadow: 0 2px 3px rgba(40, 25, 5, .25), 0 18px 40px -12px rgba(40, 25, 5, .45);
+  touch-action: manipulation; user-select: none; -webkit-user-select: none;
+}
+.board-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 10px; cursor: pointer; display: block; }
+.board-wrap canvas.wait { cursor: progress; }
+.under { width: min(100%, max(320px, calc(100svh - 270px))); max-width: 100%; margin-inline: auto; display: flex; flex-direction: column; gap: 8px; }
+
+.status {
+  display: flex; align-items: center; gap: 10px; min-height: 46px;
+  padding: 8px 14px; border-radius: var(--r); background: var(--surface); border: 1px solid var(--rule);
+  width: min(100%, max(320px, calc(100svh - 270px))); max-width: 100%; margin-inline: auto;
+}
+.status .turn { width: 22px; height: 22px; border-radius: 50%; flex: none; box-shadow: inset 0 -2px 3px rgba(0,0,0,.25); }
+.turn.b { background: radial-gradient(circle at 35% 30%, #666, #111 70%); }
+.turn.w { background: radial-gradient(circle at 35% 30%, #fff, #d4d2ca 80%); border: 1px solid #b9b6ab; }
+.status .msg { font-weight: 700; font-size: 1rem; min-width: 0; }
+.status .sub { color: var(--muted); font-size: .82rem; margin-left: auto; text-align: right; }
+.status.is-win { background: var(--win-soft); border-color: transparent; }
+.status.is-win .msg { color: var(--win); }
+.status.is-lose { background: var(--lose-soft); border-color: transparent; }
+.status.is-lose .msg { color: var(--lose); }
+.dots::after { content: "…"; display: inline-block; animation: dots 1.2s steps(4) infinite; width: 1.2em; overflow: hidden; vertical-align: bottom; }
+@keyframes dots { 0% { width: 0; } 100% { width: 1.2em; } }
+
+.bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px; border-radius: var(--r); background: var(--surface); border: 1px solid var(--rule); }
+.bar .pos { font-family: var(--font-mono); font-size: .85rem; font-variant-numeric: tabular-nums; padding-inline: 8px; color: var(--muted); }
+.bar .pos b { color: var(--ink); }
+.bar .grow { flex: 1 1 auto; }
+.linebar { border-color: transparent; }
+.linebar.k-win { background: var(--win-soft); }
+.linebar.k-lose { background: var(--lose-soft); }
+.linebar .ltitle { font-weight: 700; font-size: .86rem; padding-inline: 6px; }
+.linebar.k-win .ltitle { color: var(--win); }
+.linebar.k-lose .ltitle { color: var(--lose); }
+.linebar .note { width: 100%; padding: 2px 8px 4px; font-size: .9rem; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+
+.icon-btn { width: 38px; height: 38px; padding: 0; display: inline-grid; place-items: center; border-radius: 9px; border: 1px solid var(--rule); background: var(--surface); cursor: pointer; color: var(--ink); }
+.icon-btn svg { width: 18px; height: 18px; }
+.icon-btn:hover:not(:disabled) { border-color: var(--muted); }
+.icon-btn:disabled { opacity: .35; cursor: default; }
+.btn {
+  appearance: none; border: 1px solid var(--rule); background: var(--surface); color: var(--ink);
+  padding: 8px 14px; border-radius: 9px; font-weight: 500; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; line-height: 1.3; text-align: center;
+}
+.btn:hover:not(:disabled) { border-color: var(--muted); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.btn.primary:hover:not(:disabled) { filter: brightness(1.08); border-color: var(--accent); }
+.btn.danger { color: var(--lose); }
+.btn.armed, .btn.armed:hover:not(:disabled) { border-color: var(--lose); color: var(--lose); background: var(--lose-soft); }
+.btn.small { padding: 5px 10px; font-size: .85rem; }
+.btn.wide { width: 100%; padding-block: 11px; }
+.btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn-row > .btn { flex: 1 1 auto; }
+
+.warns { display: flex; flex-direction: column; gap: 6px; }
+.warn { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: var(--r); font-size: .9rem; }
+.warn .wtxt { flex: 1 1 auto; min-width: 0; }
+.warn.k-lose { background: var(--lose-soft); color: var(--ink); }
+.warn.k-lose b { color: var(--lose); }
+.warn.k-win { background: var(--win-soft); }
+.warn.k-win b { color: var(--win); }
+.warn.k-info { background: var(--surface-2); color: var(--muted); }
+
+.panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 16px; box-shadow: var(--shadow); min-width: 0; }
+.tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; padding: 6px; border-bottom: 1px solid var(--rule); }
+.tabs button { border: 0; background: transparent; padding: 9px 2px; border-radius: 9px; cursor: pointer; color: var(--muted); font-weight: 500; font-size: .9rem; white-space: nowrap; }
+.tabs button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+.tabs button:hover { color: var(--ink); }
+.pane { padding: 4px 16px 16px; }
+.block { padding-block: 14px; display: flex; flex-direction: column; gap: 12px; }
+.block + .block { border-top: 1px solid var(--rule); }
+.block-title { font-family: var(--font-display); font-weight: 800; font-size: 1.12rem; margin: 0; letter-spacing: .03em; text-wrap: balance; }
+.sub { color: var(--muted); font-size: .85rem; margin: 0; }
+.field { display: grid; gap: 6px; }
+.label { font-size: .74rem; font-weight: 700; color: var(--muted); letter-spacing: .08em; }
+.seg { display: flex; gap: 3px; padding: 3px; background: var(--surface-2); border: 1px solid var(--rule); border-radius: 10px; }
+.seg button { flex: 1 1 0; min-width: 0; border: 0; background: transparent; color: var(--muted); padding: 7px 4px; border-radius: 7px; cursor: pointer; font-weight: 500; font-size: .88rem; line-height: 1.25; }
+.seg button small { display: block; font-size: .7rem; opacity: .85; }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 700; box-shadow: 0 1px 2px rgba(0,0,0,.14), 0 0 0 1px var(--rule); }
+.seg.small button { font-size: .8rem; padding: 5px 6px; }
+select { width: 100%; padding: 9px 10px; border-radius: 9px; border: 1px solid var(--rule); background: var(--surface); }
+textarea { width: 100%; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--rule); background: var(--surface-2); font-family: var(--font-mono); font-size: .82rem; resize: vertical; }
+.toggles { display: grid; gap: 4px; }
+.tgl { display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: .9rem; padding: 4px 0; }
+.tgl input { appearance: none; width: 36px; height: 20px; border-radius: 999px; background: var(--rule); position: relative; flex: none; cursor: pointer; transition: background .15s; margin: 0; }
+.tgl input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 2px rgba(0,0,0,.3); transition: transform .15s; }
+.tgl input:checked { background: var(--accent); }
+.tgl input:checked::after { transform: translateX(16px); }
+.tune { border: 1px solid var(--rule); border-radius: 10px; padding: 8px 12px; background: var(--surface-2); }
+.tune summary { cursor: pointer; font-size: .86rem; font-weight: 500; }
+.tune-state { color: var(--muted); font-weight: 400; }
+.tune[open] summary { margin-bottom: 8px; }
+.tune-grid { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; }
+.tune-grid label { font-size: .84rem; }
+.tune-grid output { font-family: var(--font-mono); font-size: .8rem; font-variant-numeric: tabular-nums; color: var(--accent); text-align: right; }
+.tune-grid input[type=range] { grid-column: 1 / -1; width: 100%; margin: 0 0 8px; accent-color: var(--accent); }
+.tune-grid .tune-full { grid-column: 1 / -1; }
+.tune-grid .label.tune-full { margin-top: 4px; }
+.tune .sub { margin-top: 8px; }
+.deeper { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: .82rem; }
+.deeper .spinner { width: 14px; height: 14px; }
+.proof { display: inline-block; font-size: .72rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); margin-right: 4px; }
+.aiinfo { font-size: .82rem; color: var(--muted); background: var(--surface-2); border-radius: 10px; padding: 8px 12px; font-variant-numeric: tabular-nums; }
+.aiinfo b { color: var(--ink); }
+
+.pos-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.card { border: 1px solid var(--rule); border-radius: var(--r); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; background: var(--surface); }
+.card.k-win { border-color: color-mix(in srgb, var(--win) 40%, var(--rule)); }
+.card.k-lose { border-color: color-mix(in srgb, var(--lose) 40%, var(--rule)); }
+.card-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pill { font-size: .72rem; font-weight: 700; padding: 2px 9px; border-radius: 999px; letter-spacing: .06em; white-space: nowrap; }
+.pill.win { background: var(--win-soft); color: var(--win); }
+.pill.lose { background: var(--lose-soft); color: var(--lose); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.mute { background: var(--surface-2); color: var(--muted); }
+.card h3 { margin: 0; font-size: 1rem; font-weight: 700; }
+.card p { margin: 0; font-size: .88rem; color: var(--muted); }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; max-height: 260px; overflow-y: auto; }
+.steps button { width: 100%; display: grid; grid-template-columns: 2.2em 14px 3.2em minmax(0, 1fr); gap: 8px; align-items: center; text-align: left; border: 0; background: transparent; padding: 4px 6px; border-radius: 7px; cursor: pointer; font-size: .86rem; }
+.steps button:hover { background: var(--surface-2); }
+.steps button.cur { background: var(--accent-soft); }
+.steps .n { font-family: var(--font-mono); color: var(--muted); font-size: .78rem; text-align: right; font-variant-numeric: tabular-nums; }
+.steps .co { font-family: var(--font-mono); font-weight: 700; }
+.steps .tg { color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; flex: none; }
+.dot.b { background: #1b1b1b; box-shadow: 0 0 0 1.5px var(--dot-ring); }
+.dot.w { background: #f4f3ee; box-shadow: 0 0 0 1px #9c998e; }
+.loading { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: .9rem; padding: 8px 0; }
+.spinner { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--rule); border-top-color: var(--accent); animation: spin .8s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.progress { height: 6px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.progress i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .2s; }
+
+.moments { display: grid; gap: 8px; }
+.moment { border: 1px solid var(--rule); border-radius: var(--r); padding: 10px 12px; display: grid; gap: 6px; }
+.moment .mh { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: .9rem; }
+.moment .mh .co { font-family: var(--font-mono); font-weight: 700; }
+.moment p { margin: 0; font-size: .86rem; color: var(--muted); }
+.who { font-size: .72rem; color: var(--muted); border: 1px solid var(--rule); border-radius: 999px; padding: 0 7px; }
+.kifu { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 3px; }
+.kifu button { display: flex; align-items: center; gap: 5px; padding: 3px 6px; border: 1px solid transparent; border-radius: 7px; background: var(--surface-2); cursor: pointer; font-family: var(--font-mono); font-size: .76rem; font-variant-numeric: tabular-nums; }
+.kifu button .kn { color: var(--muted); min-width: 1.6em; text-align: right; }
+.kifu button.cur { border-color: var(--accent); background: var(--accent-soft); }
+.kifu button.m-blunder { background: var(--lose-soft); }
+.kifu button.m-miss { background: var(--warn-soft); }
+.kifu button.m-lost { background: var(--surface-2); text-decoration: underline dotted; }
+.kifu .mk { margin-left: auto; font-weight: 700; }
+.kifu .m-blunder .mk { color: var(--lose); }
+.kifu .m-miss .mk { color: var(--warn); }
+.empty { color: var(--muted); font-size: .88rem; padding: 6px 0; }
+details.io summary { cursor: pointer; font-size: .88rem; color: var(--muted); }
+details.io[open] { display: grid; gap: 8px; }
+
+.pz-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pz-head h3 { margin: 0; font-family: var(--font-display); font-size: 1.15rem; }
+.pz-msg { padding: 10px 12px; border-radius: 10px; font-size: .92rem; background: var(--surface-2); }
+.pz-msg.ok { background: var(--win-soft); color: var(--win); font-weight: 700; }
+.pz-msg.ng { background: var(--lose-soft); color: var(--lose); }
+.stats { font-size: .82rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.help h3 { font-family: var(--font-display); font-size: 1rem; margin: 6px 0 0; }
+.help p, .help li { font-size: .88rem; color: var(--ink); margin: 0; }
+.help ul { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; }
+.help dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; font-size: .88rem; }
+.help dt { font-weight: 700; white-space: nowrap; }
+.help dd { margin: 0; color: var(--muted); }
+.diagrams { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.diagrams figure { margin: 0; display: grid; gap: 4px; justify-items: center; }
+.diagrams canvas { width: 100%; max-width: 140px; aspect-ratio: 1; border-radius: 6px; }
+.diagrams figcaption { font-size: .8rem; font-weight: 700; }
+.openings { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 4px; }
+.openings button { border: 1px solid var(--rule); background: var(--surface); border-radius: 8px; padding: 5px 4px; cursor: pointer; display: grid; justify-items: center; gap: 2px; }
+.openings button:hover { border-color: var(--accent); }
+.openings canvas { width: 46px; height: 46px; }
+.openings span { font-family: var(--font-display); font-weight: 800; font-size: .9rem; }
+.openings small { font-size: .65rem; color: var(--muted); }
+.kbd { font-family: var(--font-mono); font-size: .78rem; border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; background: var(--surface-2); }
+
+.toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%) translateY(20px); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: .9rem; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 50; max-width: calc(100% - 32px); text-align: center; }
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+/* ホーム */
+.home-btn svg { width: 16px; height: 16px; }
+.top-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.home { display: grid; gap: 16px; padding-bottom: 8px; }
+.hero {
+  display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 28px; align-items: center;
+  padding: 24px; background: var(--surface); border: 1px solid var(--rule); border-radius: 18px; box-shadow: var(--shadow);
+}
+.hero-board { width: 100%; max-width: 300px; aspect-ratio: 1 / 1; border-radius: 10px; display: block;
+  box-shadow: 0 2px 3px rgba(40, 25, 5, .25), 0 14px 30px -12px rgba(40, 25, 5, .45); }
+.hero-text { display: grid; gap: 10px; min-width: 0; }
+.eyebrow { margin: 0; font-size: .74rem; font-weight: 700; letter-spacing: .12em; color: var(--muted); }
+.hero h2 { margin: 0; font-family: var(--font-display); font-weight: 800; font-size: clamp(1.45rem, 3vw, 2.1rem); line-height: 1.25; letter-spacing: .03em; text-wrap: balance; }
+.hero .desc { margin: 0; color: var(--muted); max-width: 34em; }
+.hero .meta-line { display: flex; gap: 6px; flex-wrap: wrap; }
+.hero .btn-row { margin-top: 6px; }
+.hero .btn-row > .btn { flex: 0 1 auto; min-width: 9.5em; padding-block: 11px; }
+.home-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.hcard {
+  appearance: none; text-align: left; display: grid; grid-template-rows: auto auto 1fr auto; gap: 6px; align-content: start;
+  padding: 16px; border-radius: 14px; border: 1px solid var(--rule); background: var(--surface); cursor: pointer; color: var(--ink);
+}
+.hcard:hover { border-color: var(--accent); }
+.hcard .hicon { width: 28px; height: 28px; color: var(--accent); }
+.hcard h3 { margin: 0; font-family: var(--font-display); font-weight: 800; font-size: 1.1rem; letter-spacing: .03em; }
+.hcard p { margin: 0; font-size: .85rem; color: var(--muted); }
+.hcard .meta { margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--rule); font-size: .78rem; color: var(--ink); font-variant-numeric: tabular-nums; }
+@media (max-width: 700px) {
+  .hero { grid-template-columns: minmax(0, 1fr); padding: 18px; gap: 18px; }
+  .hero-board { max-width: 260px; justify-self: center; }
+  .hero .btn-row > .btn { flex: 1 1 auto; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; } }
+@media (max-width: 520px) {
+  .brand h1 { font-size: 1.3rem; }
+  .tabs button { font-size: .8rem; }
+  .status .sub { display: none; }
+  .icon-btn { width: 36px; height: 36px; }
+}
+</style>
+
+<div class="shell">
+  <header class="top">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true">
+        <rect x="1" y="1" width="38" height="38" rx="7" fill="var(--board)"/>
+        <path d="M10 1v38M20 1v38M30 1v38M1 10h38M1 20h38M1 30h38" stroke="var(--board-line)" stroke-width="1" opacity=".55"/>
+        <circle cx="15" cy="15" r="6.5" fill="#151515"/><circle cx="25" cy="25" r="6.5" fill="#f4f2ea" stroke="#a9a598" stroke-width=".8"/>
+        <circle cx="25" cy="15" r="6.5" fill="#151515"/>
+      </svg>
+      <div>
+        <h1>五目並べ道場</h1>
+        <p>ローカルAIと対局し、勝ち筋と負け筋を一手ずつ確かめる</p>
+      </div>
+    </div>
+    <div class="top-right">
+      <button class="btn small home-btn" id="btn-home" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2 2.5 11.1l1.3 1.5L5 11.6V20h5.5v-5.5h3V20H19v-8.4l1.2 1 1.3-1.5z"/></svg>ホーム</button>
+      <div class="chips" id="chips"></div>
+    </div>
+  </header>
+
+  <section class="home" id="home" aria-label="ホーム">
+    <div class="hero">
+      <canvas class="hero-board" id="hero-board" aria-label="現在の対局の盤面"></canvas>
+      <div class="hero-text">
+        <p class="eyebrow" id="hero-eyebrow"></p>
+        <h2 id="hero-title"></h2>
+        <p class="desc" id="hero-desc"></p>
+        <div class="meta-line" id="hero-meta"></div>
+        <div class="btn-row" id="hero-actions"></div>
+      </div>
+    </div>
+    <div class="home-grid" id="home-grid">
+      <button class="hcard" data-go="play">
+        <svg class="hicon" viewBox="0 0 28 28" aria-hidden="true"><circle cx="10" cy="11" r="6.5"/><circle cx="18" cy="17" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+        <h3>対局</h3><p>ローカルAIと打ちます。強さは5段階、自由ルールと連珠に対応。</p><span class="meta" id="hc-play"></span>
+      </button>
+      <button class="hcard" data-go="analyze">
+        <svg class="hicon" viewBox="0 0 28 28" aria-hidden="true"><path d="M12 3a9 9 0 0 1 7.1 14.5l5.7 5.7-2 2-5.7-5.7A9 9 0 1 1 12 3zm0 3a6 6 0 1 0 0 12 6 6 0 0 0 0-12z"/></svg>
+        <h3>検討</h3><p>今の局面から、勝ち筋と負け筋を一手ずつ再生します。</p><span class="meta" id="hc-analyze"></span>
+      </button>
+      <button class="hcard" data-go="review">
+        <svg class="hicon" viewBox="0 0 28 28" aria-hidden="true"><path d="M14 4a10 10 0 1 1-9.5 13.1l2.8-1A7 7 0 1 0 8 9.6L11 12.5H3V4.5l2.9 2.9A10 10 0 0 1 14 4zm-1.5 5h3v5.4l3.6 3.6-2.1 2.1-4.5-4.5z"/></svg>
+        <h3>振り返り</h3><p>対局を分析し、敗着と勝ちを逃した手を見つけます。</p><span class="meta" id="hc-review"></span>
+      </button>
+      <button class="hcard" data-go="puzzle">
+        <svg class="hicon" viewBox="0 0 28 28" aria-hidden="true"><path d="M4 4h20v20H4zm3 3v14h14V7zm2 6h10v2H9zm4-4h2v10h-2z" opacity=".35"/><circle cx="14" cy="14" r="4.2"/></svg>
+        <h3>詰め問題</h3><p>四追い・三四追いの問題を実戦の形から作ります。</p><span class="meta" id="hc-puzzle"></span>
+      </button>
+      <button class="hcard" data-go="help">
+        <svg class="hicon" viewBox="0 0 28 28" aria-hidden="true"><path d="M5 4h7a3 3 0 0 1 2 .8A3 3 0 0 1 16 4h7v18h-7a2 2 0 0 0-2 2 2 2 0 0 0-2-2H5zm3 3v12h4.5l.5.1V7.5A.5.5 0 0 0 12.5 7zm12 0h-4.5a.5.5 0 0 0-.5.5v11.6l.5-.1H20z"/></svg>
+        <h3>解説</h3><p>禁じ手・用語・連珠の26の珠型をまとめています。</p><span class="meta">ルールの確認に</span>
+      </button>
+    </div>
+  </section>
+
+  <main class="layout" id="layout" hidden>
+    <section class="board-col" aria-label="盤面">
+      <div class="status" id="status" role="status" aria-live="polite"></div>
+      <div class="board-wrap" id="board-wrap"><canvas id="board" aria-label="15路の盤。クリックで石を置きます"></canvas></div>
+      <div class="under">
+        <div class="bar linebar" id="linebar" hidden>
+          <span class="ltitle" id="lb-title"></span>
+          <span class="grow"></span>
+          <button class="icon-btn" id="lb-first" aria-label="手順の最初"><svg viewBox="0 0 24 24"><path d="M6 5h2.2v14H6zM19 5v14L9.5 12z"/></svg></button>
+          <button class="icon-btn" id="lb-prev" aria-label="手順を一手戻す"><svg viewBox="0 0 24 24"><path d="M16.5 5v14L6 12z"/></svg></button>
+          <span class="pos" id="lb-pos"></span>
+          <button class="icon-btn" id="lb-next" aria-label="手順を一手進める"><svg viewBox="0 0 24 24"><path d="M7.5 5v14L18 12z"/></svg></button>
+          <button class="icon-btn" id="lb-last" aria-label="手順の最後"><svg viewBox="0 0 24 24"><path d="M15.8 5H18v14h-2.2zM5 5v14l9.5-7z"/></svg></button>
+          <button class="icon-btn" id="lb-auto" aria-label="自動再生"><svg viewBox="0 0 24 24"><path id="lb-auto-ico" d="M7.5 5v14L18 12z"/></svg></button>
+          <button class="icon-btn" id="lb-close" aria-label="手順の表示を閉じる"><svg viewBox="0 0 24 24"><path d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12 19 17.6 17.6 19 12 13.4 6.4 19 5 17.6 10.6 12 5 6.4z"/></svg></button>
+          <div class="note" id="lb-note"></div>
+          <div class="btn-row" style="width:100%;padding:0 4px 2px" id="lb-actions"><button class="btn small" id="lb-branch">この局面から対局する</button></div>
+        </div>
+        <div class="bar" id="navbar">
+          <button class="icon-btn" id="nv-first" aria-label="初手へ"><svg viewBox="0 0 24 24"><path d="M6 5h2.2v14H6zM19 5v14L9.5 12z"/></svg></button>
+          <button class="icon-btn" id="nv-prev" aria-label="一手戻る"><svg viewBox="0 0 24 24"><path d="M16.5 5v14L6 12z"/></svg></button>
+          <span class="pos" id="nv-pos"></span>
+          <button class="icon-btn" id="nv-next" aria-label="一手進む"><svg viewBox="0 0 24 24"><path d="M7.5 5v14L18 12z"/></svg></button>
+          <button class="icon-btn" id="nv-last" aria-label="最新の局面へ"><svg viewBox="0 0 24 24"><path d="M15.8 5H18v14h-2.2zM5 5v14l9.5-7z"/></svg></button>
+          <span class="grow"></span>
+          <button class="btn small" id="nv-branch" hidden>ここから打ち直す</button>
+          <button class="btn small" id="nv-reset" data-reset aria-label="対局をリセット"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 4a8 8 0 1 1-7.6 10.5l2-.7A5.9 5.9 0 1 0 7.8 7.8L10 10H4V4l2.3 2.3A8 8 0 0 1 12 4z"/></svg><span>リセット</span></button>
+        </div>
+        <div class="warns" id="warns"></div>
+      </div>
+    </section>
+
+    <aside class="panel" aria-label="操作パネル">
+      <nav class="tabs" role="tablist">
+        <button role="tab" data-tab="play" aria-selected="true">対局</button>
+        <button role="tab" data-tab="analyze" aria-selected="false">検討</button>
+        <button role="tab" data-tab="review" aria-selected="false">振り返り</button>
+        <button role="tab" data-tab="puzzle" aria-selected="false">詰め問題</button>
+        <button role="tab" data-tab="help" aria-selected="false">解説</button>
+      </nav>
+
+      <!-- 対局 -->
+      <section class="pane" id="pane-play" role="tabpanel">
+        <div class="block">
+          <h2 class="block-title">新しい対局</h2>
+          <div class="field"><span class="label">ルール</span>
+            <div class="seg" id="set-rule"><button data-v="0">自由ルール<small>禁じ手なし</small></button><button data-v="1">連珠<small>黒に禁じ手</small></button></div>
+          </div>
+          <div class="field"><span class="label">あなたの石</span>
+            <div class="seg" id="set-human"><button data-v="1">黒<small>先手</small></button><button data-v="2">白<small>後手</small></button></div>
+          </div>
+          <div class="field"><span class="label">AIの強さ</span>
+            <div class="seg" id="set-level"><button data-v="1">入門</button><button data-v="2">初級</button><button data-v="3">中級</button><button data-v="4">上級</button><button data-v="5">達人</button><button data-v="6">最強</button></div>
+            <p class="sub" id="level-desc"></p>
+            <details class="tune" id="tune">
+              <summary>強さを細かく調整する <span class="tune-state" id="tune-state"></span></summary>
+              <div class="tune-grid">
+                <label for="tn-time">1手に考える時間</label><output id="tn-time-v" for="tn-time"></output>
+                <input type="range" id="tn-time" min="0" max="14" step="1">
+                <label for="tn-depth">読みの深さ</label><output id="tn-depth-v" for="tn-depth"></output>
+                <input type="range" id="tn-depth" min="1" max="20" step="1">
+                <label for="tn-vcf">四追いを読む長さ</label><output id="tn-vcf-v" for="tn-vcf"></output>
+                <input type="range" id="tn-vcf" min="0" max="25" step="1">
+                <label for="tn-vct">三・四追いを読む長さ</label><output id="tn-vct-v" for="tn-vct"></output>
+                <input type="range" id="tn-vct" min="0" max="12" step="1">
+                <label for="tn-miss">ミスの多さ</label><output id="tn-miss-v" for="tn-miss"></output>
+                <input type="range" id="tn-miss" min="0" max="10" step="1">
+                <span class="label tune-full">相手の勝ち筋の確認</span>
+                <div class="seg small tune-full" id="tn-safety"><button data-v="0">しない</button><button data-v="1">四追い</button><button data-v="2">三四追い</button><button data-v="3">完全解析</button></div>
+              </div>
+              <p class="sub" id="tune-note">値を動かすと「カスタム」になります。対局の途中でも次の手から反映されます。</p>
+            </details>
+          </div>
+          <div class="field"><label class="label" for="set-opening">開局（珠型）</label>
+            <select id="set-opening"></select>
+          </div>
+          <button class="btn primary wide" id="btn-new">この設定で対局を始める</button>
+        </div>
+        <div class="block">
+          <h2 class="block-title">対局中</h2>
+          <div class="btn-row">
+            <button class="btn" id="btn-undo">待った</button>
+            <button class="btn" id="btn-hint">ヒント</button>
+            <button class="btn" id="btn-reset" data-reset>リセット</button>
+            <button class="btn danger" id="btn-resign">投了</button>
+          </div>
+          <div class="toggles">
+            <label class="tgl"><input type="checkbox" id="pref-warn"><span>勝ち筋・負け筋が生じたら知らせる</span></label>
+            <label class="tgl"><input type="checkbox" id="pref-forbidden"><span>禁じ手の点に印をつける（連珠）</span></label>
+            <label class="tgl"><input type="checkbox" id="pref-numbers"><span>石に手順の番号を表示</span></label>
+          </div>
+          <div class="aiinfo" id="ai-info"></div>
+        </div>
+      </section>
+
+      <!-- 検討 -->
+      <section class="pane" id="pane-analyze" role="tabpanel" hidden>
+        <div class="block">
+          <div class="pos-head">
+            <div>
+              <h2 class="block-title" id="an-title">局面の検討</h2>
+              <p class="sub" id="an-sub"></p>
+            </div>
+            <div class="seg small" id="an-persp" aria-label="どちらの立場で見るか"><button data-v="1">黒の立場</button><button data-v="2">白の立場</button></div>
+          </div>
+          <div id="an-body"></div>
+          <label class="tgl"><input type="checkbox" id="an-deep"><span>深く読む（数秒かかります）</span></label>
+          <p class="sub">盤の下の ◀ ▶ で局面を戻すと、その局面からの勝ち筋・負け筋を読み直します。</p>
+        </div>
+      </section>
+
+      <!-- 振り返り -->
+      <section class="pane" id="pane-review" role="tabpanel" hidden>
+        <div class="block">
+          <h2 class="block-title">対局の振り返り</h2>
+          <p class="sub">すべての局面で必勝手順の有無を調べ、敗着（相手に勝ち筋を与えた手）と勝ちを逃した手を探します。</p>
+          <label class="tgl"><input type="checkbox" id="rv-deep"><span>仕掛け（静かな一手からの勝ち）まで調べる<br><small class="sub">敗着をより早い段階で見つけますが、数分かかることがあります</small></span></label>
+          <button class="btn primary wide" id="btn-review">この対局を分析する</button>
+          <div id="rv-progress" hidden><div class="loading"><span class="spinner"></span><span id="rv-ptext">分析中</span></div><div class="progress"><i id="rv-pbar"></i></div></div>
+          <div id="rv-result"></div>
+        </div>
+        <div class="block">
+          <h2 class="block-title">棋譜</h2>
+          <div class="kifu" id="kifu"></div>
+          <details class="io">
+            <summary>棋譜の書き出し・読み込み</summary>
+            <textarea id="kifu-text" rows="3" spellcheck="false" aria-label="棋譜"></textarea>
+            <div class="btn-row"><button class="btn small" id="btn-copy">コピー</button><button class="btn small" id="btn-load">この棋譜を読み込む</button></div>
+            <p class="sub" id="io-msg">座標を空白区切りで並べた形式です（例：h8 h9 i9）。</p>
+          </details>
+        </div>
+      </section>
+
+      <!-- 詰め問題 -->
+      <section class="pane" id="pane-puzzle" role="tabpanel" hidden>
+        <div class="block">
+          <h2 class="block-title">詰め問題</h2>
+          <p class="sub">AIが実戦の形から問題を作ります。攻める側の手番で、決められた手数以内に五を作ってください。受けはAIが担当します。</p>
+          <div class="field"><span class="label">種類</span>
+            <div class="seg" id="pz-kind"><button data-v="vcf">四追い<small>四だけで攻める</small></button><button data-v="vct">三・四追い<small>三も使って攻める</small></button></div>
+          </div>
+          <div class="field"><span class="label">長さ</span>
+            <div class="seg" id="pz-len"><button data-v="2">3手</button><button data-v="3">5手</button><button data-v="4">7手</button><button data-v="5">9手以上</button></div>
+          </div>
+          <p class="sub">ルールは対局の設定に合わせます（現在：<b id="pz-rule"></b>）。</p>
+          <button class="btn primary wide" id="btn-pz-new">問題を作る</button>
+        </div>
+        <div class="block" id="pz-play"></div>
+      </section>
+
+      <!-- 解説 -->
+      <section class="pane help" id="pane-help" role="tabpanel" hidden>
+        <div class="block">
+          <h2 class="block-title">使い方</h2>
+          <ul>
+            <li><b>対局</b>：設定を選んで「対局を始める」。盤の交点をクリック（タップ）すると石を置きます。</li>
+            <li><b>検討</b>：表示中の局面について、あなたの<b>勝ち筋</b>と<b>負け筋</b>をAIが読みます。「盤上で順に見る」で一手ずつ再生できます。</li>
+            <li><b>局面の移動</b>：盤の下の ◀ ▶（キーボードの <span class="kbd">←</span> <span class="kbd">→</span>）で過去の局面に戻れます。戻った局面から「ここから打ち直す」もできます。</li>
+            <li><b>振り返り</b>：対局後に分析すると、敗着や勝ちを逃した手を一覧にし、その場面の手順を再生できます。</li>
+            <li><b>詰め問題</b>：四追い・三四追いの問題を自動で作ります。</li>
+            <li>AIはすべてこの端末の中で動きます。インターネットに接続しなくても使えます。</li>
+            <li><b>AIの強さ</b>：入門〜最強の6段階から選べます。「強さを細かく調整する」で、考える時間・読みの深さ・ミスの多さなどを個別に変えられます。</li>
+            <li><b>最強</b>：必勝を証明できればその手順で勝ち切り、相手の必勝が証明された手は打ちません。序盤のように証明しきれない局面では、最も深い読みで最善と判断した手を選びます。</li>
+          </ul>
+        </div>
+        <div class="block">
+          <h2 class="block-title">ルール</h2>
+          <dl>
+            <dt>自由ルール</dt><dd>縦・横・斜めのどれかに、先に5つ以上並べた方が勝ち。禁じ手はありません（先手の黒がかなり有利です）。</dd>
+            <dt>連珠</dt><dd>黒だけに禁じ手があり、三三・四四・長連（6つ以上）は打てません。黒はちょうど5つで勝ち、白は長連でも勝ちです。五と禁じ手が同時にできるときは五が優先します。白は黒を禁じ手の点でしか受けられない形に追い込んで勝つこともできます。</dd>
+          </dl>
+          <div class="diagrams" id="diagrams"></div>
+        </div>
+        <div class="block">
+          <h2 class="block-title">用語</h2>
+          <dl>
+            <dt>四</dt><dd>あと1手で五になる形。相手はすぐ止める必要があります。</dd>
+            <dt>活四</dt><dd>両端が空いた四。どちらかで五になるので止められません。</dd>
+            <dt>三（活三）</dt><dd>あと1手で活四になる形。放置すると負けます。</dd>
+            <dt>四三</dt><dd>四と三を同時に作る手。連珠の黒の基本の勝ち方です。</dd>
+            <dt>四追い</dt><dd>VCF。四を打ち続けて勝つ手順。相手は止め続けるしかありません。</dd>
+            <dt>三・四追い</dt><dd>VCT。三と四で相手に受けを強い続けて勝つ手順。</dd>
+            <dt>仕掛け</dt><dd>それ自体は四でも三でもない静かな一手で、相手がどう受けても三・四追いが残るようにする手。四追い・三四追いより一手早く勝ち負けが決まります。</dd>
+            <dt>証明済み</dt><dd>受け方のすべての受けを調べ、どう受けても勝ちが変わらないことを確かめた手順。</dd>
+            <dt>勝ち筋</dt><dd>この局面から、あなたが勝つ手順。</dd>
+            <dt>負け筋</dt><dd>この局面から、あなたが負けてしまう手順（相手の狙い）。</dd>
+          </dl>
+        </div>
+        <div class="block">
+          <h2 class="block-title">珠型（連珠の26の開局）</h2>
+          <p class="sub">黒1を天元、白2をその隣（直接打ち）か斜め（間接打ち）に置き、黒3の位置で26通りに分かれます。押すとその形から対局を始めます。</p>
+          <div class="openings" id="openings"></div>
+        </div>
+      </section>
+    </aside>
+  </main>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script id="engine-src">
+/* 五目並べ・連珠 思考エンジン（完全ローカル・依存なし）
+ * - 盤面の形（五・四・三・二）を方向ごとに差分更新し、表引きで判定
+ * - 連珠の禁じ手（三三・四四・長連）を正確に判定（三の成立は再帰で確認）
+ * - 四追い（VCF）・三四追い（VCT）探索、αβ探索（反復深化・置換表）
+ */
+(function (G) {
+  'use strict';
+  const N = 15, PAD = 5, W = N + 2 * PAD, SIZE = W * W;
+  const EMPTY = 0, BLACK = 1, WHITE = 2, WALL = 3;
+  const DIRS = [1, W, W + 1, W - 1];
+  const FREE = 0, RENJU = 1;
+  const S_NONE = 0, S_B2 = 1, S_F2 = 2, S_B3 = 3, S_F3 = 4, S_B4 = 5, S_F4 = 6, S_44 = 7, S_FIVE = 8, S_OVER = 9;
+  const F_NONE = 0, F_33 = 1, F_44 = 2, F_OVER = 3;
+  const WIN = 1000000, WIN_TH = WIN - 1000;
+  const now = (typeof performance !== 'undefined' && performance.now) ? () => performance.now() : () => Date.now();
+
+  const toIdx = (x, y) => (y + PAD) * W + (x + PAD);
+  const toX = i => (i % W) - PAD;
+  const toY = i => ((i / W) | 0) - PAD;
+  const REAL = new Int16Array(N * N);
+  for (let y = 0, k = 0; y < N; y++) for (let x = 0; x < N; x++) REAL[k++] = toIdx(x, y);
+  const CENTER = toIdx(7, 7);
+  const COLS = 'abcdefghijklmno';
+  const name = i => (i == null || i < 0) ? '—' : COLS[toX(i)] + (N - toY(i));
+  function parseMove(s) {
+    const m = /^([a-o])(1[0-5]|[1-9])$/i.exec(String(s).trim());
+    if (!m) return -1;
+    return toIdx(COLS.indexOf(m[1].toLowerCase()), N - (+m[2]));
+  }
+  const dist = (a, b) => Math.max(Math.abs(toX(a) - toX(b)), Math.abs(toY(a) - toY(b)));
+
+  /* ---------- 一直線の形の表（中心に自石を置いたとき何ができるか） ----------
+   * 中心の前後5マスずつ（計10マス）を 0:空 1:自石 2:相手石/盤外 で3進数化した値で引く。
+   * exact=true は連珠の黒用（ちょうど五のみ。六以上は長連）。 */
+  const POW3 = [1, 3, 9, 27, 81, 243, 729, 2187, 6561, 19683, 59049];
+  function buildTable(exact) {
+    const T = new Int8Array(59049).fill(-1);
+    function classify(code) {
+      let r = T[code];
+      if (r >= 0) return r;
+      const cells = new Int8Array(11);
+      let c = code;
+      for (let p = 0; p < 10; p++) { const d = c % 3; c = (c - d) / 3; cells[p < 5 ? p : p + 1] = d; }
+      cells[5] = 1;
+      let l = 5; while (l > 0 && cells[l - 1] === 1) l--;
+      let rr = 5; while (rr < 10 && cells[rr + 1] === 1) rr++;
+      const len = rr - l + 1;
+      if (exact ? len === 5 : len >= 5) { T[code] = S_FIVE; return S_FIVE; }
+      if (exact && len > 5) { T[code] = S_OVER; return S_OVER; }
+      let n5 = 0, p0 = -1, p1 = -1;
+      for (let e = 1; e <= 9; e++) {
+        if (e === 5 || cells[e] !== 0) continue;
+        cells[e] = 1;
+        let a = 5; while (a > 0 && cells[a - 1] === 1) a--;
+        let b = 5; while (b < 10 && cells[b + 1] === 1) b++;
+        cells[e] = 0;
+        if (e >= a && e <= b) {
+          const L = b - a + 1;
+          if (exact ? L === 5 : L >= 5) { if (n5 === 0) p0 = e; else p1 = e; n5++; }
+        }
+      }
+      if (n5 >= 2) r = (n5 === 2 && p1 - p0 === 5) ? S_F4 : S_44;
+      else if (n5 === 1) r = S_B4;
+      else {
+        r = S_NONE;
+        for (let e = 1; e <= 9; e++) {
+          if (e === 5 || cells[e] !== 0) continue;
+          const s = classify(code + POW3[e < 5 ? e : e - 1]);
+          let v = S_NONE;
+          if (s === S_F4) v = S_F3;
+          else if (s === S_44) v = exact ? S_B3 : S_F3;
+          else if (s === S_B4) v = S_B3;
+          else if (s === S_F3) v = S_F2;
+          else if (s === S_B3) v = S_B2;
+          if (v > r) { r = v; if (r === S_F3) break; }
+        }
+      }
+      T[code] = r;
+      return r;
+    }
+    for (let code = 0; code < 59049; code++) classify(code);
+    return T;
+  }
+  const TFREE = buildTable(false), TEXACT = buildTable(true);
+  const DIG = [null, new Int8Array([0, 1, 2, 2]), new Int8Array([0, 2, 1, 2])];
+
+  /* ---------- Zobrist ---------- */
+  let seed = 0x9E3779B9 | 0;
+  const rnd32 = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return seed | 0; };
+  const ZLO = [null, new Int32Array(SIZE), new Int32Array(SIZE)], ZHI = [null, new Int32Array(SIZE), new Int32Array(SIZE)];
+  for (let c = 1; c <= 2; c++) for (let i = 0; i < SIZE; i++) { ZLO[c][i] = rnd32(); ZHI[c][i] = rnd32(); }
+  const ZS_LO = rnd32(), ZS_HI = rnd32();
+
+  // 着手順序づけ用の一方向の価値
+  const ATT = new Int32Array([0, 2, 14, 10, 60, 70, 600, 600, 0, 0]);
+  // 静的評価：各（空点×方向）の形の重み
+  const EV_ME = new Int32Array([0, 1, 4, 4, 14, 20, 90, 90, 0, 0]);
+  const EV_OP = new Int32Array([0, 1, 4, 4, 12, 16, 50, 50, 0, 0]);
+
+  class Board {
+    constructor(rule) {
+      this.rule = rule === RENJU ? RENJU : FREE;
+      this.b = new Int8Array(SIZE).fill(WALL);
+      for (let k = 0; k < REAL.length; k++) this.b[REAL[k]] = EMPTY;
+      this.sh = [null, new Uint8Array(SIZE * 4), new Uint8Array(SIZE * 4)];
+      this.cnt = [null, new Int32Array(10), new Int32Array(10)];
+      this.nb = new Uint8Array(SIZE);
+      this.lo = 0; this.hi = 0;
+      this.moves = [];
+      this.T = [null, this.rule === RENJU ? TEXACT : TFREE, TFREE];
+      this.cnt[1][0] = this.cnt[2][0] = REAL.length * 4;
+      for (let k = 0; k < REAL.length; k++) for (let d = 0; d < 4; d++) this._upd(REAL[k], d);
+      this._tmp = [];
+    }
+    static from(rule, moves) {
+      const bd = new Board(rule);
+      for (let i = 0; i < moves.length; i++) bd.place(moves[i], (i & 1) ? WHITE : BLACK);
+      return bd;
+    }
+    get count() { return this.moves.length; }
+    turn() { return (this.moves.length & 1) ? WHITE : BLACK; }
+    _code(q, D, c) {
+      const b = this.b, g = DIG[c];
+      return g[b[q - 5 * D]] + 3 * g[b[q - 4 * D]] + 9 * g[b[q - 3 * D]] + 27 * g[b[q - 2 * D]] + 81 * g[b[q - D]]
+        + 243 * g[b[q + D]] + 729 * g[b[q + 2 * D]] + 2187 * g[b[q + 3 * D]] + 6561 * g[b[q + 4 * D]] + 19683 * g[b[q + 5 * D]];
+    }
+    _upd(q, d) {
+      const D = DIRS[d], k = q * 4 + d;
+      for (let c = 1; c <= 2; c++) {
+        const s = this.T[c][this._code(q, D, c)], sh = this.sh[c], old = sh[k];
+        if (s !== old) { const ct = this.cnt[c]; ct[old]--; ct[s]++; sh[k] = s; }
+      }
+    }
+    _lines(q) {
+      const b = this.b;
+      for (let d = 0; d < 4; d++) {
+        const D = DIRS[d];
+        for (let k = 1, p = q + D; k <= 5; k++, p += D) { const v = b[p]; if (v === WALL) break; if (v === EMPTY) this._upd(p, d); }
+        for (let k = 1, p = q - D; k <= 5; k++, p -= D) { const v = b[p]; if (v === WALL) break; if (v === EMPTY) this._upd(p, d); }
+      }
+    }
+    place(q, c) {
+      this.b[q] = c;
+      const k0 = q * 4;
+      for (let c2 = 1; c2 <= 2; c2++) {
+        const sh = this.sh[c2], ct = this.cnt[c2];
+        for (let d = 0; d < 4; d++) { const o = sh[k0 + d]; if (o) { ct[o]--; ct[0]++; sh[k0 + d] = 0; } }
+      }
+      this._lines(q);
+      const nb = this.nb;
+      for (let dy = -2 * W; dy <= 2 * W; dy += W) for (let dx = -2; dx <= 2; dx++) nb[q + dy + dx]++;
+      this.lo ^= ZLO[c][q]; this.hi ^= ZHI[c][q];
+      this.moves.push(q);
+    }
+    remove(q) {
+      const c = this.b[q];
+      this.b[q] = EMPTY;
+      for (let d = 0; d < 4; d++) this._upd(q, d);
+      this._lines(q);
+      const nb = this.nb;
+      for (let dy = -2 * W; dy <= 2 * W; dy += W) for (let dx = -2; dx <= 2; dx++) nb[q + dy + dx]--;
+      this.lo ^= ZLO[c][q]; this.hi ^= ZHI[c][q];
+      const m = this.moves;
+      if (m[m.length - 1] === q) m.pop(); else { const i = m.lastIndexOf(q); if (i >= 0) m.splice(i, 1); }
+    }
+    key(c) {
+      const lo = this.lo ^ (c === WHITE ? ZS_LO : 0), hi = this.hi ^ (c === WHITE ? ZS_HI : 0);
+      return (hi & 0x1FFFFF) * 4294967296 + (lo >>> 0);
+    }
+    /* 連珠の禁じ手判定（黒が q に打つとき） */
+    forbidden(q, depth = 0) {
+      if (this.rule !== RENJU || this.b[q] !== EMPTY) return F_NONE;
+      const sh = this.sh[BLACK], k = q * 4;
+      let fours = 0, threes = 0, over = false;
+      for (let d = 0; d < 4; d++) {
+        const s = sh[k + d];
+        if (s === S_FIVE) return F_NONE;
+        if (s === S_OVER) over = true;
+        else if (s === S_B4 || s === S_F4) fours++;
+        else if (s === S_44) fours += 2;
+        else if (s === S_F3) threes++;
+      }
+      if (over) return F_OVER;
+      if (fours >= 2) return F_44;
+      if (threes < 2) return F_NONE;
+      const dirs3 = [];
+      for (let d = 0; d < 4; d++) if (sh[k + d] === S_F3) dirs3.push(d);
+      this.place(q, BLACK);
+      let real = 0;
+      for (let i = 0; i < dirs3.length && real < 2; i++) if (this._realThree(q, dirs3[i], depth)) real++;
+      this.remove(q);
+      return real >= 2 ? F_33 : F_NONE;
+    }
+    _realThree(q, d, depth) {
+      const D = DIRS[d], b = this.b;
+      for (let s = -1; s <= 1; s += 2) {
+        for (let k = 1, p = q + s * D; k <= 4; k++, p += s * D) {
+          const v = b[p];
+          if (v === WALL || v === WHITE) break;
+          if (v !== EMPTY) continue;
+          b[p] = BLACK;
+          const st = TEXACT[this._code(q, D, BLACK)];
+          b[p] = EMPTY;
+          if (st === S_F4 && (depth >= 3 || this.forbidden(p, depth + 1) === F_NONE)) return true;
+        }
+      }
+      return false;
+    }
+    legal(q, c) {
+      if (this.b[q] !== EMPTY) return false;
+      return !(this.rule === RENJU && c === BLACK && this.forbidden(q) !== F_NONE);
+    }
+    hasShape(c, q, t) { const sh = this.sh[c], k = q * 4; return sh[k] === t || sh[k + 1] === t || sh[k + 2] === t || sh[k + 3] === t; }
+    isFourCell(c, q) {
+      const sh = this.sh[c], k = q * 4;
+      for (let d = 0; d < 4; d++) { const s = sh[k + d]; if (s === S_B4 || s === S_F4 || s === S_44) return true; }
+      return false;
+    }
+    findAll(c, t) {
+      const res = [], b = this.b;
+      for (let i = 0; i < REAL.length; i++) { const q = REAL[i]; if (b[q] === EMPTY && this.hasShape(c, q, t)) res.push(q); }
+      return res;
+    }
+    firstCell(c, t) {
+      const b = this.b;
+      for (let i = 0; i < REAL.length; i++) { const q = REAL[i]; if (b[q] === EMPTY && this.hasShape(c, q, t)) return q; }
+      return -1;
+    }
+    /* q を通る線上の、c が五を作れる空点 */
+    fiveNear(c, q) {
+      const out = [], b = this.b, sh = this.sh[c], o = 3 - c;
+      for (let d = 0; d < 4; d++) {
+        const D = DIRS[d];
+        for (let s = -1; s <= 1; s += 2) {
+          for (let k = 1, p = q + s * D; k <= 4; k++, p += s * D) {
+            const v = b[p];
+            if (v === WALL || v === o) break;
+            if (v === EMPTY && sh[p * 4 + d] === S_FIVE && out.indexOf(p) < 0) out.push(p);
+          }
+        }
+      }
+      return out;
+    }
+    /* 次に活四（連珠黒以外は四四も）を作れる合法な点 */
+    winningFourCell(c) {
+      const ct = this.cnt[c], b = this.b;
+      const renjuBlack = this.rule === RENJU && c === BLACK;
+      if (ct[S_F4] === 0 && (renjuBlack || ct[S_44] === 0)) return -1;
+      for (let i = 0; i < REAL.length; i++) {
+        const q = REAL[i];
+        if (b[q] !== EMPTY) continue;
+        if (this.hasShape(c, q, S_F4) || (!renjuBlack && this.hasShape(c, q, S_44))) {
+          if (!renjuBlack || this.forbidden(q) === F_NONE) return q;
+        }
+      }
+      return -1;
+    }
+    hasWinningFour(c) { return this.winningFourCell(c) >= 0; }
+    /* c が q に打ったときの攻めの価値 */
+    score(q, c) {
+      const sh = this.sh[c], k = q * 4;
+      let n4 = 0, nF4 = 0, n3 = 0, sum = 0;
+      for (let d = 0; d < 4; d++) {
+        const s = sh[k + d];
+        if (s === S_FIVE) return 100000;
+        if (s === S_F4 || s === S_44) nF4++;
+        else if (s === S_B4) n4++;
+        else if (s === S_F3) n3++;
+        sum += ATT[s];
+      }
+      if (nF4 || n4 >= 2) sum += 8000;
+      else if (n4 && n3) sum += 4000;
+      else if (n3 >= 2) sum += 1500;
+      return sum;
+    }
+    fourMoves(c) {
+      const res = [], b = this.b, renjuBlack = this.rule === RENJU && c === BLACK;
+      for (let i = 0; i < REAL.length; i++) {
+        const q = REAL[i];
+        if (b[q] !== EMPTY || !this.isFourCell(c, q)) continue;
+        if (renjuBlack && this.forbidden(q) !== F_NONE) continue;
+        res.push(q);
+      }
+      if (res.length > 1) {
+        const sc = res.map(q => this.score(q, c) * 4 + this.score(q, 3 - c));
+        const idx = res.map((_, i) => i).sort((a, b2) => sc[b2] - sc[a]);
+        return idx.map(i => res[i]);
+      }
+      return res;
+    }
+    threeMoves(c, limit) {
+      const res = [], sc = [], b = this.b, renjuBlack = this.rule === RENJU && c === BLACK;
+      for (let i = 0; i < REAL.length; i++) {
+        const q = REAL[i];
+        if (b[q] !== EMPTY || this.isFourCell(c, q) || !this.hasShape(c, q, S_F3)) continue;
+        if (renjuBlack && this.forbidden(q) !== F_NONE) continue;
+        res.push(q); sc.push(this.score(q, c) * 2 + this.score(q, 3 - c));
+      }
+      const idx = res.map((_, i) => i).sort((a, b2) => sc[b2] - sc[a]);
+      const out = idx.map(i => res[i]);
+      return limit && out.length > limit ? out.slice(0, limit) : out;
+    }
+    evaluate(c) {
+      const o = 3 - c, cc = this.cnt[c], co = this.cnt[o];
+      let s = 0;
+      for (let t = 1; t <= 7; t++) s += cc[t] * EV_ME[t] - co[t] * EV_OP[t];
+      return s;
+    }
+    /* c が q に打つ手の性質（解説用） */
+    describe(q, c) {
+      const o = 3 - c, tags = [];
+      if (q < 0) return { tags: ['（受けられない）'], kind: 'none' };
+      const sh = this.sh[c], so = this.sh[o], k = q * 4;
+      let five = false, f4 = 0, b4 = 0, f3 = 0, d44 = 0;
+      for (let d = 0; d < 4; d++) {
+        const s = sh[k + d];
+        if (s === S_FIVE) five = true; else if (s === S_F4) f4++; else if (s === S_44) d44++; else if (s === S_B4) b4++; else if (s === S_F3) f3++;
+      }
+      const blockFour = this.hasShape(o, q, S_FIVE);
+      const blockThree = !blockFour && (this.hasShape(o, q, S_F4) || this.hasShape(o, q, S_44));
+      let kind = 'quiet';
+      if (five) { tags.push('五（勝ち）'); kind = 'five'; }
+      else {
+        if (blockFour) { tags.push('四を止める'); kind = 'block'; }
+        else if (blockThree) { tags.push('三を止める'); kind = 'block'; }
+        const fours = f4 + b4 + d44 * 2;
+        if (f4 && !b4 && !d44 && !f3) { tags.push('活四'); kind = 'attack'; }
+        else if (fours >= 2) { tags.push('四四'); kind = 'attack'; }
+        else if (fours === 1 && f3 >= 1) { tags.push(f3 >= 2 ? '四三三' : '四三'); kind = 'attack'; }
+        else if (fours === 1) { tags.push(f4 ? '活四' : '四'); kind = 'attack'; }
+        else if (f3 >= 2) { tags.push('三三'); kind = 'attack'; }
+        else if (f3 === 1) { tags.push('三'); kind = kind === 'block' ? 'block' : 'attack'; }
+        else if (kind !== 'block') {
+          let b3 = false, f2 = false;
+          for (let d = 0; d < 4; d++) { const s = sh[k + d]; if (s === S_B3) b3 = true; else if (s === S_F2) f2 = true; }
+          if (b3 && f2) tags.push('二と眠り三');
+          else if (b3) tags.push('眠り三');
+          else if (f2) tags.push('二');
+          const dF3 = this.hasShape(o, q, S_F3), dB4 = this.isFourCell(o, q);
+          if (dB4 || dF3) tags.push(dB4 ? '相手の四の点を押さえる' : '相手の三の点を押さえる');
+        }
+      }
+      if (this.rule === RENJU && c === BLACK && !five) {
+        const f = this.forbidden(q);
+        if (f) tags.push('禁じ手（' + FNAME[f] + '）');
+      }
+      if (!tags.length) tags.push('布石');
+      return { tags, kind };
+    }
+    /* 五ができていればその5石（以上）を返す */
+    fiveLine(q) {
+      const c = this.b[q];
+      if (c !== BLACK && c !== WHITE) return null;
+      for (let d = 0; d < 4; d++) {
+        const D = DIRS[d], cells = [q];
+        for (let p = q + D; this.b[p] === c; p += D) cells.push(p);
+        for (let p = q - D; this.b[p] === c; p -= D) cells.unshift(p);
+        const exact = this.rule === RENJU && c === BLACK;
+        if (exact ? cells.length === 5 : cells.length >= 5) return cells;
+      }
+      return null;
+    }
+  }
+  const FNAME = ['', '三三', '四四', '長連'];
+
+  /* ---------- 探索 ---------- */
+  const TT_BITS = 19, TT_SIZE = 1 << TT_BITS, TT_MASK = TT_SIZE - 1;
+  const TT_EXACT = 1, TT_LOWER = 2, TT_UPPER = 3;
+  const NOLINE = [];
+
+  class Searcher {
+    constructor() {
+      this.ttLo = new Int32Array(TT_SIZE); this.ttHi = new Int32Array(TT_SIZE);
+      this.ttD = new Int8Array(TT_SIZE); this.ttF = new Int8Array(TT_SIZE);
+      this.ttS = new Int32Array(TT_SIZE); this.ttM = new Int16Array(TT_SIZE);
+      this.memo = new Map();
+      this.rule = -1;
+      this.pvTab = [];
+      this.nodes = 0;
+    }
+    use(bd) {
+      if (bd.rule !== this.rule) { this.ttF.fill(0); this.rule = bd.rule; }
+      this.bd = bd;
+      return this;
+    }
+    /* ===== 四追い（VCF） ===== */
+    vcf(c, maxDepth, nodeLimit = 150000) {
+      this.vfNodes = 0; this.vfLimit = nodeLimit;
+      const fail = new Map(); this.vfFail = fail;
+      for (let d = 1; d <= maxDepth; d++) {
+        this.vfHit = false;
+        const r = this._vcf(c, d);
+        if (r) return r;
+        if (!this.vfHit || this.vfNodes > this.vfLimit) break;
+      }
+      return null;
+    }
+    _vcf(c, depth) {
+      const bd = this.bd, o = 3 - c;
+      if (bd.cnt[c][S_FIVE] > 0) return [bd.firstCell(c, S_FIVE)];
+      if (++this.vfNodes > this.vfLimit) return null;
+      let moves;
+      if (bd.cnt[o][S_FIVE] > 0) {
+        const cells = bd.findAll(o, S_FIVE);
+        if (cells.length >= 2) return null;
+        const q = cells[0];
+        if (!bd.isFourCell(c, q) || !bd.legal(q, c)) return null;
+        moves = [q];
+      } else {
+        const w = bd.winningFourCell(c);
+        if (w >= 0) {
+          bd.place(w, c); const f = bd.fiveNear(c, w); bd.remove(w);
+          if (f.length >= 2) return [w, f[0], f[1]];
+          if (f.length === 1) return [w, -1, f[0]];
+        }
+        if (depth <= 0) { this.vfHit = true; return null; }
+        moves = bd.fourMoves(c);
+      }
+      if (depth <= 0) { this.vfHit = true; return null; }
+      const key = bd.key(c);
+      const fd = this.vfFail.get(key);
+      if (fd !== undefined && fd >= depth) return null;
+      for (let i = 0; i < moves.length; i++) {
+        const q = moves[i];
+        bd.place(q, c);
+        const f = bd.fiveNear(c, q);
+        let res = null;
+        if (f.length >= 2) res = [q, f[0], f[1]];
+        else if (f.length === 1) {
+          const blk = f[0];
+          if (!bd.legal(blk, o)) res = [q, -1, blk];
+          else {
+            bd.place(blk, o);
+            const sub = this._vcf(c, depth - 1);
+            bd.remove(blk);
+            if (sub) res = [q, blk].concat(sub);
+          }
+        }
+        bd.remove(q);
+        if (res) return res;
+        if (this.vfNodes > this.vfLimit) return null;
+      }
+      this.vfFail.set(key, depth);
+      return null;
+    }
+    /* ===== 三四追い（VCT） ===== */
+    vct(c, maxDepth, timeMs, nodeLimit = 2e6) {
+      this.vtNodes = 0; this.vtLimit = nodeLimit; this.vtDeadline = now() + timeMs; this.vtAbort = false;
+      this.memo.clear();
+      this.vfFail = new Map();
+      for (let d = 1; d <= maxDepth; d++) {
+        this.vtHit = false;
+        const r = this._vctA(c, d, 0);
+        if (r) return { line: r, depth: d };
+        if (this.vtAbort || !this.vtHit) break;
+      }
+      return null;
+    }
+    _tick() {
+      if ((++this.vtNodes & 127) === 0 && (now() > this.vtDeadline || this.vtNodes > this.vtLimit)) this.vtAbort = true;
+      return this.vtAbort;
+    }
+    _vctA(c, depth, ply) {
+      const bd = this.bd, o = 3 - c;
+      if (bd.cnt[c][S_FIVE] > 0) return [bd.firstCell(c, S_FIVE)];
+      if (this._tick()) return null;
+      if (bd.cnt[o][S_FIVE] > 0) {
+        const cells = bd.findAll(o, S_FIVE);
+        if (cells.length >= 2) return null;
+        const q = cells[0];
+        if (!bd.legal(q, c)) return null;
+        bd.place(q, c);
+        let r = null;
+        if (ply < 48 && (bd.cnt[c][S_FIVE] > 0 || bd.hasWinningFour(c))) {
+          const s = this._vctD(c, depth, ply + 1);
+          if (s) r = [q].concat(s);
+        }
+        bd.remove(q);
+        return r;
+      }
+      const w = bd.winningFourCell(c);
+      if (w >= 0) {
+        bd.place(w, c); const f = bd.fiveNear(c, w); bd.remove(w);
+        if (f.length >= 2) return [w, f[0], f[1]];
+        if (f.length === 1) return [w, -1, f[0]];
+      }
+      if (depth <= 0) { this.vtHit = true; return null; }
+      const key = bd.key(c);
+      const m = this.memo.get(key);
+      if (m !== undefined) {
+        if (m.pv) return m.pv;
+        if (m.fail >= depth) return null;
+      }
+      const oppThreat = bd.hasWinningFour(o);
+      let moves = bd.fourMoves(c);
+      if (!oppThreat) moves = moves.concat(bd.threeMoves(c, ply < 2 ? 24 : 14));
+      for (let i = 0; i < moves.length; i++) {
+        const q = moves[i];
+        bd.place(q, c);
+        const r = this._vctD(c, depth - 1, ply + 1);
+        bd.remove(q);
+        if (r) { const pv = [q].concat(r); this.memo.set(key, { pv }); return pv; }
+        if (this.vtAbort) return null;
+      }
+      if (!this.vtAbort) this.memo.set(key, { fail: depth });
+      return null;
+    }
+    _threatDefs(c) {
+      const bd = this.bd, o = 3 - c, b = bd.b, blocks = [], counters = [], sb = [], sc = [];
+      for (let i = 0; i < REAL.length; i++) {
+        const q = REAL[i];
+        if (b[q] !== EMPTY) continue;
+        const threatCell = bd.isFourCell(c, q);
+        const counter = bd.isFourCell(o, q);
+        if (!threatCell && !counter) continue;
+        if (!bd.legal(q, o)) continue;
+        if (counter) { counters.push(q); sc.push(bd.score(q, o)); continue; }
+        bd.place(q, o);
+        const still = bd.hasWinningFour(c);
+        bd.remove(q);
+        if (!still) { blocks.push(q); sb.push(bd.score(q, o) + bd.score(q, c)); }
+      }
+      const ord = (arr, s) => arr.map((_, i) => i).sort((a, b2) => s[b2] - s[a]).map(i => arr[i]);
+      return { blocks: ord(blocks, sb), counters: ord(counters, sc) };
+    }
+    _vctD(c, depth, ply) {
+      const bd = this.bd, o = 3 - c;
+      if (bd.cnt[o][S_FIVE] > 0) return null;
+      if (this._tick()) return null;
+      let defs;
+      if (bd.cnt[c][S_FIVE] > 0) {
+        const cells = bd.findAll(c, S_FIVE);
+        if (cells.length >= 2) return [cells[0], cells[1]];
+        const q = cells[0];
+        if (!bd.legal(q, o)) return [-1, q];
+        defs = [q];
+      } else {
+        const w = bd.winningFourCell(c);
+        if (w < 0) return null;
+        const t = this._threatDefs(c);
+        defs = t.blocks.concat(t.counters);
+        if (!t.blocks.length) {
+          // 有効な受けがない：自然な受け（活四点）を一つ加えて手順を示す
+          if (bd.legal(w, o) && defs.indexOf(w) < 0) defs.push(w);
+          if (!defs.length) {
+            const f = (bd.place(w, c), bd.fiveNear(c, w)); bd.remove(w);
+            return [-1, w, -1, f[0]];
+          }
+        }
+      }
+      let best = null;
+      for (let i = 0; i < defs.length; i++) {
+        const d = defs[i];
+        bd.place(d, o);
+        const r = this._vctA(c, depth, ply + 1);
+        bd.remove(d);
+        if (!r) return null;
+        if (!best || r.length + 1 > best.length) best = [d].concat(r);
+      }
+      return best;
+    }
+    /* 必勝手順を探す（五→四追い→三四追い） */
+    findWin(c, opt = {}) {
+      const bd = this.bd;
+      if (bd.cnt[c][S_FIVE] > 0) return { type: 'five', line: [bd.firstCell(c, S_FIVE)] };
+      const vf = this.vcf(c, opt.vcfDepth || 18, opt.vcfNodes || 200000);
+      if (vf) return { type: 'vcf', line: vf };
+      if (opt.vctDepth) {
+        const vt = this.vct(c, opt.vctDepth, opt.vctTime || 800);
+        if (vt) return { type: 'vct', line: vt.line };
+      }
+      return null;
+    }
+    /* ===== αβ探索 ===== */
+    genMoves(c, depth, ply, ttMove, wide) {
+      const bd = this.bd, o = 3 - c, b = bd.b, nb = bd.nb;
+      const renju = bd.rule === RENJU;
+      const list = [], sc = [];
+      const defend = bd.hasWinningFour(o);
+      for (let i = 0; i < REAL.length; i++) {
+        const q = REAL[i];
+        if (b[q] !== EMPTY || nb[q] === 0) continue;
+        if (defend && !bd.isFourCell(c, q) && !bd.isFourCell(o, q) && !bd.hasShape(o, q, S_F4)) continue;
+        let a = bd.score(q, c), d = bd.score(q, o);
+        if (renju) {
+          if (c === BLACK && (a >= 1500 || bd.hasShape(BLACK, q, S_OVER)) && bd.forbidden(q) !== F_NONE) continue;
+          if (o === BLACK && d >= 1500 && bd.forbidden(q) !== F_NONE) d = 0;
+        }
+        let s = a + d * 0.85;
+        if (q === ttMove) s += 1e9;
+        list.push(q); sc.push(s);
+      }
+      const idx = list.map((_, i) => i).sort((x, y) => sc[y] - sc[x]);
+      let K = wide ? 40 : (defend ? 24 : (depth >= 5 ? 14 : depth >= 3 ? 11 : 9));
+      const out = [];
+      for (let i = 0; i < idx.length && out.length < K; i++) out.push(list[idx[i]]);
+      return out;
+    }
+    _ab(c, depth, alpha, beta, ply) {
+      const bd = this.bd, o = 3 - c;
+      this.pvTab[ply] = NOLINE;
+      if ((++this.nodes & 1023) === 0 && now() > this.deadline) this.stop = true;
+      if (this.stop) return 0;
+      if (bd.cnt[c][S_FIVE] > 0) { this.pvTab[ply] = [bd.firstCell(c, S_FIVE)]; return WIN - ply; }
+      let forced = -1;
+      if (bd.cnt[o][S_FIVE] > 0) {
+        const cells = bd.findAll(o, S_FIVE);
+        if (cells.length >= 2 || !bd.legal(cells[0], c)) { this.pvTab[ply] = [cells[0]]; return -(WIN - ply - 1); }
+        forced = cells[0];
+      } else {
+        const w = bd.winningFourCell(c);
+        if (w >= 0) { this.pvTab[ply] = [w]; return WIN - ply - 2; }
+      }
+      if ((forced < 0 && depth <= 0) || ply >= 56) return bd.evaluate(c);
+      const lo = bd.lo ^ (c === WHITE ? ZS_LO : 0), hi = bd.hi ^ (c === WHITE ? ZS_HI : 0);
+      const ti = lo & TT_MASK;
+      let ttMove = -1;
+      if (this.ttF[ti] && this.ttLo[ti] === lo && this.ttHi[ti] === hi) {
+        ttMove = this.ttM[ti];
+        if (this.ttD[ti] >= depth) {
+          let s = this.ttS[ti];
+          if (s > WIN_TH) s -= ply; else if (s < -WIN_TH) s += ply;
+          const f = this.ttF[ti];
+          if (f === TT_EXACT || (f === TT_LOWER && s >= beta) || (f === TT_UPPER && s <= alpha)) {
+            if (ttMove >= 0) this.pvTab[ply] = [ttMove];
+            return s;
+          }
+        }
+      }
+      const moves = forced >= 0 ? [forced] : this.genMoves(c, depth, ply, ttMove, false);
+      if (!moves.length) return 0;
+      const a0 = alpha;
+      let best = -Infinity, bestMove = moves[0];
+      const nd = forced >= 0 ? depth : depth - 1;
+      for (let i = 0; i < moves.length; i++) {
+        const m = moves[i];
+        bd.place(m, c);
+        let v;
+        if (i === 0) v = -this._ab(o, nd, -beta, -alpha, ply + 1);
+        else {
+          v = -this._ab(o, nd, -alpha - 1, -alpha, ply + 1);
+          if (v > alpha && v < beta && !this.stop) v = -this._ab(o, nd, -beta, -alpha, ply + 1);
+        }
+        bd.remove(m);
+        if (this.stop) return 0;
+        if (v > best) {
+          best = v; bestMove = m;
+          if (v > alpha) { alpha = v; this.pvTab[ply] = [m].concat(this.pvTab[ply + 1] || NOLINE); }
+        }
+        if (alpha >= beta) break;
+      }
+      let ss = best;
+      if (ss > WIN_TH) ss += ply; else if (ss < -WIN_TH) ss -= ply;
+      this.ttLo[ti] = lo; this.ttHi[ti] = hi; this.ttD[ti] = depth; this.ttS[ti] = ss; this.ttM[ti] = bestMove;
+      this.ttF[ti] = best <= a0 ? TT_UPPER : best >= beta ? TT_LOWER : TT_EXACT;
+      return best;
+    }
+    /* 反復深化。root の全候補の評価を返す */
+    alphabeta(c, opt) {
+      const bd = this.bd, o = 3 - c, t0 = now();
+      this.nodes = 0; this.stop = false; this.deadline = t0 + (opt.time || 1000);
+      let roots = opt.roots || this.genMoves(c, 99, 0, -1, true);
+      if (!roots.length) return null;
+      let scores = new Map(), best = roots[0], bestScore = -Infinity, pv = [roots[0]], depthDone = 0;
+      for (let depth = 1; depth <= (opt.maxDepth || 10); depth++) {
+        let alpha = -Infinity, iterBest = -1, iterScore = -Infinity, iterPv = null;
+        const cur = new Map();
+        for (let i = 0; i < roots.length; i++) {
+          const m = roots[i];
+          bd.place(m, c);
+          this.pvTab[1] = NOLINE;
+          let v;
+          if (i === 0) v = -this._ab(o, depth - 1, -Infinity, Infinity, 1);
+          else {
+            v = -this._ab(o, depth - 1, -alpha - 1, -alpha, 1);
+            if (v > alpha && !this.stop) v = -this._ab(o, depth - 1, -Infinity, -alpha, 1);
+          }
+          bd.remove(m);
+          if (this.stop) break;
+          cur.set(m, v);
+          if (v > iterScore) { iterScore = v; iterBest = m; iterPv = [m].concat(this.pvTab[1] || NOLINE); }
+          if (v > alpha) alpha = v;
+        }
+        if (this.stop) {
+          // 途中結果：前回最善手より良い手が見つかっていれば採用
+          if (iterBest >= 0 && cur.has(best) && iterScore > (cur.get(best))) { best = iterBest; bestScore = iterScore; pv = iterPv; }
+          break;
+        }
+        best = iterBest; bestScore = iterScore; pv = iterPv; depthDone = depth; scores = cur;
+        roots = roots.slice().sort((a, b2) => (cur.get(b2) ?? -Infinity) - (cur.get(a) ?? -Infinity));
+        if (bestScore > WIN_TH || bestScore < -WIN_TH) {
+          if (bestScore > WIN_TH) break;
+          // 全手負け：最長の抵抗を探すため続けても良いが打ち切る
+          let allLose = true; for (const v of cur.values()) if (v > -WIN_TH) { allLose = false; break; }
+          if (allLose) break;
+        }
+        if (now() - t0 > (opt.time || 1000) * 0.45) break;
+      }
+      const ordered = roots.slice().sort((a, b2) => (scores.get(b2) ?? -Infinity) - (scores.get(a) ?? -Infinity));
+      return { move: best, score: bestScore, pv, depth: depthDone, nodes: this.nodes, ordered, scores };
+    }
+    /* ===== AI の着手 ===== */
+    think(c, L, rng = Math.random) {
+      const bd = this.bd, o = 3 - c, t0 = now();
+      const done = (move, extra) => Object.assign({ move, score: 0, depth: 0, nodes: 0, pv: [move], reason: 'search', ms: Math.round(now() - t0) }, extra);
+      if (bd.count === 0) return done(CENTER, { reason: 'opening' });
+      if (bd.count === 1) {
+        const s = bd.moves[0], cand = [];
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const q = s + dy * W + dx;
+          if ((dx || dy) && bd.b[q] === EMPTY) cand.push(q);
+        }
+        cand.sort((a, b2) => dist(a, CENTER) - dist(b2, CENTER));
+        const near = cand.filter(q => dist(q, CENTER) === dist(cand[0], CENTER));
+        return done(near[Math.floor(rng() * near.length)], { reason: 'opening' });
+      }
+      if (bd.cnt[c][S_FIVE] > 0) return done(bd.firstCell(c, S_FIVE), { reason: 'five', score: WIN });
+      if (bd.cnt[o][S_FIVE] > 0) {
+        const cells = bd.findAll(o, S_FIVE).filter(q => bd.legal(q, c));
+        if (cells.length) return done(cells[0], { reason: 'block', score: bd.findAll(o, S_FIVE).length > 1 ? -WIN : 0 });
+      }
+      // 入門：候補から重み付きでランダム
+      if (L.random) {
+        if (bd.hasWinningFour(o) && rng() > (L.missBlock || 0)) {
+          const r = this.alphabeta(c, { time: L.time, maxDepth: 2, roots: this.genMoves(c, 2, 0, -1, false) });
+          if (r) return done(r.move, { score: r.score, depth: r.depth, nodes: r.nodes, pv: r.pv });
+        }
+        const pool = [], ps = [];
+        for (const q of REAL) {
+          if (bd.b[q] !== EMPTY || bd.nb[q] === 0 || !bd.legal(q, c)) continue;
+          pool.push(q); ps.push(bd.score(q, c) + bd.score(q, o) * 0.5 + rng() * 30);
+        }
+        const ms = pool.map((_, i) => i).sort((a, b2) => ps[b2] - ps[a]).slice(0, L.random).map(i => pool[i]);
+        if (!ms.length) return done(-1, {});
+        const wsum = ms.reduce((s, _, i) => s + 1 / (i + 1), 0);
+        let x = rng() * wsum;
+        for (let i = 0; i < ms.length; i++) { x -= 1 / (i + 1); if (x <= 0) return done(ms[i], { reason: 'casual' }); }
+        return done(ms[0], { reason: 'casual' });
+      }
+      if (L.solver) return this.solverThink(c, L, t0, done);
+      if (L.vcfDepth) {
+        const r = this.vcf(c, L.vcfDepth, 120000);
+        if (r) return done(r[0], { reason: 'vcf', pv: r, score: WIN });
+      }
+      if (L.vctDepth) {
+        const r = this.vct(c, L.vctDepth, L.vctTime || 500);
+        if (r) return done(r.line[0], { reason: 'vct', pv: r.line, score: WIN });
+      }
+      const ab = this.alphabeta(c, { time: L.time, maxDepth: L.maxDepth });
+      if (!ab) {
+        const any = REAL.find(q => bd.legal(q, c));
+        return done(any ?? -1, {});
+      }
+      let move = ab.move, score = ab.score, pv = ab.pv;
+      const ordered = ab.ordered;
+      // 安全確認：相手に四追い・三四追いが生じない手を選ぶ
+      if (L.safety && score < WIN_TH) {
+        const tries = Math.min(ordered.length, L.safety >= 2 ? 10 : 6);
+        const tEnd = now() + (L.safetyTime || 800);
+        for (let i = 0; i < tries; i++) {
+          const m = ordered[i];
+          const sv = ab.scores.get(m);
+          if (sv !== undefined && sv < -WIN_TH && i > 0) continue;
+          bd.place(m, c);
+          let bad = !!this.vcf(o, 14, 30000);
+          if (!bad && L.safety >= 2 && now() < tEnd) bad = !!this.vct(o, L.safetyVct || 4, L.safetyVctTime || 120);
+          bd.remove(m);
+          if (!bad) { if (m !== move) { move = m; score = sv ?? score; pv = [m]; } break; }
+          if (now() > tEnd) break;
+        }
+      }
+      if (L.noise && score < WIN_TH && score > -WIN_TH) {
+        const margin = L.noise;
+        const pool = ordered.filter(m => { const v = ab.scores.get(m); return v !== undefined && v >= score - margin; }).slice(0, 4);
+        if (pool.length > 1) { move = pool[Math.floor(rng() * pool.length)]; if (move !== ab.move) pv = [move]; }
+      }
+      return done(move, { score, depth: ab.depth, nodes: ab.nodes + 0, pv });
+    }
+    /* ===== 最強：証明できる限り数学的に正しい手を選ぶ =====
+     * 1) 自分の必勝（四追い・三四追い・仕掛け）を証明できればその手順どおりに打つ
+     * 2) できなければ、相手の必勝が証明された手（負けの手）を候補から外し、残りから最善を選ぶ */
+    solverThink(c, L, t0, done) {
+      const bd = this.bd, o = 3 - c, P = getProver().use(bd);
+      const T = L.time || 8000, tEnd = t0 + T, left = () => tEnd - now();
+      const vf = this.vcf(c, L.vcfDepth || 25, 300000);
+      if (vf) return done(vf[0], { reason: 'vcf', pv: vf, score: WIN, proof: 'win' });
+      const pr = P.prove(c, { time: T * 0.16, nodes: 3e6 });
+      if (pr.status === 'win' && pr.line && pr.line[0] >= 0) return done(pr.line[0], { reason: 'vct', pv: pr.line, score: WIN, proof: 'win' });
+      const v2 = P.vc2(c, { time: T * 0.16 });
+      if (v2) return done(v2.line[0], { reason: 'vc2', pv: v2.line, score: WIN, proof: 'win' });
+      const ab = this.alphabeta(c, { time: T * 0.22, maxDepth: L.maxDepth || 20 });
+      if (!ab) { const any = REAL.find(q => bd.legal(q, c)); return done(any ?? -1, {}); }
+      const ordered = ab.ordered;
+      let chosen = -1, excluded = 0, longest = null, checked = 0;
+      for (let i = 0; i < ordered.length; i++) {
+        if (left() < 80 && chosen < 0 && checked > 0) break;
+        const m = ordered[i];
+        bd.place(m, c);
+        checked++;
+        let lose = null;
+        if (bd.cnt[o][S_FIVE] > 0) lose = [bd.firstCell(o, S_FIVE)];
+        if (!lose) { const r = this.vcf(o, 22, 80000); if (r) lose = r; }
+        if (!lose) { const r = P.prove(o, { time: Math.max(60, Math.min(left() * 0.35, 900)), nodes: 400000 }); if (r.status === 'win') lose = r.line; }
+        if (!lose && left() > 300) { const r = P.vc2(o, { time: Math.min(left() * 0.3, 1200), quiet: 10 }); if (r) lose = r.line; }
+        bd.remove(m);
+        if (!lose) { chosen = m; break; }
+        excluded++;
+        if (!longest || lose.length > longest.len) longest = { m, len: lose.length, line: lose };
+      }
+      let proof = null;
+      if (chosen < 0) {
+        if (checked >= ordered.length && longest) { chosen = longest.m; proof = 'loss'; }
+        else chosen = ordered.find((m, i) => i >= checked) ?? (longest ? longest.m : ordered[0]);
+      }
+      const sv = ab.scores.get(chosen);
+      return done(chosen, { score: proof === 'loss' ? -WIN : (sv ?? ab.score), depth: ab.depth, nodes: ab.nodes, pv: chosen === ab.move ? ab.pv : [chosen], proof, excluded, checked });
+    }
+    /* 候補手（ヒント） */
+    hints(c, time = 900, n = 5) {
+      const bd = this.bd, o = 3 - c;
+      if (bd.cnt[c][S_FIVE] > 0) return [{ move: bd.firstCell(c, S_FIVE), score: WIN, note: '五' }];
+      const vf = this.vcf(c, 16, 80000);
+      const res = [];
+      if (vf) res.push({ move: vf[0], score: WIN, note: '四追い' });
+      const ab = this.alphabeta(c, { time, maxDepth: 10 });
+      if (ab) for (const m of ab.ordered) {
+        if (res.length >= n) break;
+        if (res.some(r => r.move === m)) continue;
+        res.push({ move: m, score: ab.scores.get(m) ?? 0 });
+      }
+      return res;
+    }
+  }
+
+  /* ===== 証明数探索（df-pn）：三・四追いの勝ちを証明する =====
+   * OR 節点＝攻め方の手番（四・三のみ）、AND 節点＝受け方の手番（受けの候補をすべて列挙）。
+   * 受け方の手は漏れなく調べるので、見つかった勝ちは数学的に正しい（証明済み）。 */
+  const PN_BITS = 19, PN_SIZE = 1 << PN_BITS, PN_MASK = PN_SIZE - 1, INF = 0x3fffffff, INF1 = INF - 1;
+  const ZOR_LO = rnd32(), ZOR_HI = rnd32();
+  const ZATT_LO = [0, rnd32(), rnd32()], ZATT_HI = [0, rnd32(), rnd32()];
+  const K_WIN = 1, K_LOSS = 2;
+
+  class Prover {
+    constructor() {
+      this.lo = new Int32Array(PN_SIZE); this.hi = new Int32Array(PN_SIZE);
+      this.pn = new Int32Array(PN_SIZE); this.dn = new Int32Array(PN_SIZE);
+      this.dep = new Int16Array(PN_SIZE); this.used = new Uint8Array(PN_SIZE);
+      this.rule = -1; this.nodes = 0; this.abort = false;
+    }
+    use(bd) {
+      if (bd.rule !== this.rule) { this.used.fill(0); this.rule = bd.rule; }
+      this.bd = bd;
+      return this;
+    }
+    _get(l, h) {
+      let i = l & PN_MASK;
+      if (this.used[i] && this.lo[i] === l && this.hi[i] === h) return i;
+      i ^= 1;
+      if (this.used[i] && this.lo[i] === l && this.hi[i] === h) return i;
+      return -1;
+    }
+    _put(l, h, pn, dn, dep) {
+      let i = l & PN_MASK;
+      if (!(this.used[i] && this.lo[i] === l && this.hi[i] === h)) {
+        const j = i ^ 1;
+        if (this.used[j] && this.lo[j] === l && this.hi[j] === h) i = j;
+        else if (this.used[i] && (this.pn[i] === 0 || this.dn[i] === 0) && !(this.used[j] && (this.pn[j] === 0 || this.dn[j] === 0))) i = j;
+      }
+      this.used[i] = 1; this.lo[i] = l; this.hi[i] = h; this.pn[i] = pn; this.dn[i] = dn; this.dep[i] = dep;
+    }
+    _klo(c, isOr) { return this.bd.lo ^ ZATT_LO[c] ^ (isOr ? ZOR_LO : 0); }
+    _khi(c, isOr) { return this.bd.hi ^ ZATT_HI[c] ^ (isOr ? ZOR_HI : 0); }
+    /* 節点の子（または勝敗）を求める */
+    _kids(c, isOr, ply) {
+      const bd = this.bd, o = 3 - c;
+      if (isOr) {
+        if (bd.cnt[c][S_FIVE] > 0) return { t: K_WIN, dep: 1 };
+        if (bd.cnt[o][S_FIVE] > 0) {
+          const cells = bd.findAll(o, S_FIVE);
+          if (cells.length >= 2 || !bd.legal(cells[0], c)) return { t: K_LOSS };
+          return { moves: [cells[0]] };
+        }
+        if (bd.winningFourCell(c) >= 0) return { t: K_WIN, dep: 3 };
+        if (ply >= this.maxPly) return { t: K_LOSS };
+        let moves = bd.fourMoves(c);
+        if (!bd.hasWinningFour(o)) moves = moves.concat(bd.threeMoves(c, ply < 2 ? 28 : 18));
+        if (!moves.length) return { t: K_LOSS };
+        return { moves };
+      }
+      if (bd.cnt[o][S_FIVE] > 0) return { t: K_LOSS };
+      if (bd.cnt[c][S_FIVE] > 0) {
+        const cells = bd.findAll(c, S_FIVE);
+        if (cells.length >= 2 || !bd.legal(cells[0], o)) return { t: K_WIN, dep: 2 };
+        return { moves: [cells[0]] };
+      }
+      if (bd.winningFourCell(c) < 0) return { t: K_LOSS };
+      const t = getSearcher().use(bd)._threatDefs(c);
+      const moves = t.blocks.concat(t.counters);
+      if (!moves.length) return { t: K_WIN, dep: 4 };
+      return { moves };
+    }
+    _mid(c, isOr, thpn, thdn, ply) {
+      const bd = this.bd;
+      if ((++this.nodes & 127) === 0 && (now() > this.deadline || this.nodes > this.nodeLimit)) this.abort = true;
+      const klo = this._klo(c, isOr), khi = this._khi(c, isOr);
+      const k = this._kids(c, isOr, ply);
+      if (k.t) { if (k.t === K_WIN) this._put(klo, khi, 0, INF, k.dep); else this._put(klo, khi, INF, 0, 0); return; }
+      const moves = k.moves, n = moves.length;
+      const col = isOr ? c : 3 - c, zl = ZLO[col], zh = ZHI[col];
+      const cl = ZATT_LO[c] ^ (isOr ? 0 : ZOR_LO), ch = ZATT_HI[c] ^ (isOr ? 0 : ZOR_HI);
+      const cpn = new Int32Array(n), cdn = new Int32Array(n), cdep = new Int16Array(n);
+      for (;;) {
+        let pn, dn, best = 0, b1 = INF + 1, b2 = INF + 1;
+        if (isOr) { pn = INF; dn = 0; } else { pn = 0; dn = INF; }
+        for (let i = 0; i < n; i++) {
+          const m = moves[i], e = this._get(bd.lo ^ zl[m] ^ cl, bd.hi ^ zh[m] ^ ch);
+          let p = 1, d = 1, dp = 0;
+          if (e >= 0) { p = this.pn[e]; d = this.dn[e]; dp = this.dep[e]; }
+          cpn[i] = p; cdn[i] = d; cdep[i] = dp;
+          if (isOr) {
+            if (p < b1) { b2 = b1; b1 = p; best = i; } else if (p < b2) b2 = p;
+            if (p < pn) pn = p;
+            dn = d >= INF ? INF : Math.min(INF1, dn + d);
+          } else {
+            if (d < b1) { b2 = b1; b1 = d; best = i; } else if (d < b2) b2 = d;
+            if (d < dn) dn = d;
+            pn = p >= INF ? INF : Math.min(INF1, pn + p);
+          }
+        }
+        if (pn >= thpn || dn >= thdn || pn === 0 || dn === 0 || this.abort) {
+          let dep = 0;
+          if (pn === 0) {
+            if (isOr) { dep = 9999; for (let i = 0; i < n; i++) if (cpn[i] === 0 && cdep[i] < dep) dep = cdep[i]; }
+            else { for (let i = 0; i < n; i++) if (cdep[i] > dep) dep = cdep[i]; }
+            dep = Math.min(9999, dep + 1);
+          }
+          this._put(klo, khi, pn, dn, dep);
+          return;
+        }
+        let tp, td;
+        if (isOr) { tp = Math.min(thpn, b2 >= INF ? INF : b2 + 1); td = Math.min(INF, thdn - dn + cdn[best]); }
+        else { td = Math.min(thdn, b2 >= INF ? INF : b2 + 1); tp = Math.min(INF, thpn - pn + cpn[best]); }
+        const m = moves[best];
+        bd.place(m, col);
+        this._mid(c, !isOr, tp, td, ply + 1);
+        bd.remove(m);
+        if (this.abort) { this._put(klo, khi, pn, dn, 0); return; }
+      }
+    }
+    _entry(c, isOr) { return this._get(this._klo(c, isOr), this._khi(c, isOr)); }
+    _budget(ms, nodes) { this.nodes = 0; this.nodeLimit = nodes; this.deadline = now() + ms; this.abort = false; }
+    _solve(c, isOr) {
+      const e = this._entry(c, isOr);
+      if (e >= 0 && (this.pn[e] === 0 || this.dn[e] === 0)) return this.pn[e] === 0;
+      if (this.abort) return false;
+      this._mid(c, isOr, INF, INF, 0);
+      const e2 = this._entry(c, isOr);
+      return e2 >= 0 && this.pn[e2] === 0;
+    }
+    /* c（攻め方・手番）の三・四追いを証明する */
+    prove(c, opt = {}) {
+      this._budget(opt.time || 1000, opt.nodes || 300000);
+      this.maxPly = opt.maxPly || 56;
+      const ok = this._solve(c, true);
+      const e = this._entry(c, true);
+      const status = ok ? 'win' : (e >= 0 && this.dn[e] === 0 ? 'none' : 'unknown');
+      return { status, line: ok ? this.line(c) : null, nodes: this.nodes };
+    }
+    /* 終端（攻め方の勝ちが確定した節点）での締めくくりの手 */
+    _finish(c, isOr) {
+      const bd = this.bd, o = 3 - c;
+      if (isOr) {
+        if (bd.cnt[c][S_FIVE] > 0) return [bd.firstCell(c, S_FIVE)];
+        const w = bd.winningFourCell(c);
+        bd.place(w, c); const f = bd.fiveNear(c, w); bd.remove(w);
+        return f.length >= 2 ? [w, f[0], f[1]] : [w, -1, f[0]];
+      }
+      const cells = bd.findAll(c, S_FIVE);
+      if (cells.length >= 2) return [cells[0], cells[1]];
+      if (cells.length === 1) return [-1, cells[0]];
+      const w = bd.winningFourCell(c);
+      if (bd.legal(w, o)) {
+        // 受けきれない形：自然な受け（片方を止める）を示してから勝ち切る
+        bd.place(w, o);
+        const rest = bd.winningFourCell(c) >= 0 || bd.cnt[c][S_FIVE] > 0 ? this._finish(c, true) : null;
+        bd.remove(w);
+        if (rest) return [w].concat(rest);
+      }
+      bd.place(w, c); const f = bd.fiveNear(c, w); bd.remove(w);
+      return [-1, w, f[0], f.length > 1 ? f[1] : f[0]];
+    }
+    /* 証明済みの手順を取り出す（攻めは最短、受けは最も粘る手） */
+    line(c) {
+      const bd = this.bd, out = [], played = [];
+      let isOr = true;
+      for (let guard = 0; guard < 120; guard++) {
+        const k = this._kids(c, isOr, 0);
+        if (k.t === K_WIN) { out.push(...this._finish(c, isOr)); break; }
+        if (k.t) break;
+        const col = isOr ? c : 3 - c;
+        let pick = -1, pd = isOr ? 1e9 : -1;
+        for (const m of k.moves) {
+          bd.place(m, col);
+          let e = this._entry(c, !isOr);
+          if (!(e >= 0 && this.pn[e] === 0) && !isOr) { this._budget(300, 60000); this._solve(c, true); e = this._entry(c, true); }
+          bd.remove(m);
+          if (e < 0 || this.pn[e] !== 0) { if (!isOr) { pick = -2; break; } continue; }
+          const d = this.dep[e];
+          if (isOr ? d < pd : d > pd) { pd = d; pick = m; }
+        }
+        if (pick < 0) break;
+        out.push(pick); bd.place(pick, col); played.push(pick);
+        isOr = !isOr;
+      }
+      for (let i = played.length - 1; i >= 0; i--) bd.remove(played[i]);
+      return out;
+    }
+    /* 証明木に現れる点をすべて集める（関連領域の計算用） */
+    proofCells(c, limit = 20000) {
+      const bd = this.bd, cells = new Set(), seenOr = new Set(), seenAnd = new Set();
+      let count = 0, ok = true;
+      this._budget(600, 120000);
+      const rec = (isOr) => {
+        if (++count > limit) { ok = false; return; }
+        const key = bd.key(c), seen = isOr ? seenOr : seenAnd;
+        if (seen.has(key)) return;
+        seen.add(key);
+        const k = this._kids(c, isOr, 0);
+        if (k.t === K_WIN) { for (const q of this._finish(c, isOr)) if (q >= 0) cells.add(q); return; }
+        if (k.t) { ok = false; return; }
+        const col = isOr ? c : 3 - c;
+        if (isOr) {
+          let pick = -1, pd = 1e9;
+          for (const m of k.moves) {
+            bd.place(m, col); const e = this._entry(c, false); bd.remove(m);
+            if (e >= 0 && this.pn[e] === 0 && this.dep[e] < pd) { pd = this.dep[e]; pick = m; }
+          }
+          if (pick < 0) { ok = false; return; }
+          cells.add(pick); bd.place(pick, col); rec(false); bd.remove(pick);
+        } else {
+          for (const m of k.moves) {
+            cells.add(m);
+            bd.place(m, col);
+            if (!this._solve(c, true)) ok = false; else rec(true);
+            bd.remove(m);
+            if (!ok) return;
+          }
+        }
+      };
+      rec(true);
+      return ok ? cells : null;
+    }
+    /* c が手番。勝ちを証明（四追い → 三・四追い） */
+    winNow(c, S, opt) {
+      const vf = S.vcf(c, 22, opt.vcfNodes || 60000);
+      if (vf) return { type: 'vcf', line: vf };
+      const r = this.prove(c, { time: opt.time, nodes: opt.nodes });
+      if (r.status === 'win' && r.line && r.line.length) return { type: 'vct', line: r.line };
+      return null;
+    }
+    /* 仕掛け：静かな一手 m のあと、受け方がどう打っても c の三・四追いが残る手を探す
+     * 受けの候補は「証明木の関連領域」＋「受け方が三以上を作る手」。範囲外の手では証明が崩れない。 */
+    vc2(c, opt = {}) {
+      const bd = this.bd, o = 3 - c, S = getSearcher().use(bd);
+      const tEnd = now() + (opt.time || 2000);
+      if (bd.cnt[c][S_FIVE] > 0 || bd.cnt[o][S_FIVE] > 0) return null;
+      const nodesNull = opt.nullNodes || 25000, nodesDef = opt.defNodes || 25000;
+      // 候補の静かな手
+      let cand;
+      if (bd.hasWinningFour(o)) {
+        const t = S._threatDefs(o);
+        cand = t.blocks.filter(q => bd.legal(q, c));
+      } else {
+        const list = [], sc = [];
+        for (const q of REAL) {
+          if (bd.b[q] !== EMPTY || bd.nb[q] === 0 || bd.isFourCell(c, q) || bd.hasShape(c, q, S_F3)) continue;
+          if (!bd.legal(q, c)) continue;
+          list.push(q); sc.push(bd.score(q, c) + bd.score(q, o) * 0.6);
+        }
+        cand = list.map((_, i) => i).sort((a, b2) => sc[b2] - sc[a]).slice(0, opt.quiet || 14).map(i => list[i]);
+      }
+      for (const m of cand) {
+        if (now() > tEnd) break;
+        bd.place(m, c);
+        let res = null;
+        const tLeft = () => Math.max(30, tEnd - now());
+        // 受け方が手抜きしたら勝てるか（ここで証明できなければ候補外）
+        let threat = S.vcf(c, 18, 20000) ? true : false;
+        if (!threat && (bd.fourMoves(c).length || bd.threeMoves(c, 1).length)) {
+          const r = this.prove(c, { time: Math.min(tLeft(), 400), nodes: nodesNull });
+          threat = r.status === 'win';
+        }
+        if (threat) {
+          this._budget(Math.min(tLeft(), 500), 80000);
+          const zone = this._solve(c, true) ? this.proofCells(c) : null;
+          if (zone) {
+            const D = this._relevantDefs(c, zone);
+            let all = true, worst = null, worstD = -1;
+            for (const d of D) {
+              if (now() > tEnd) { all = false; break; }
+              bd.place(d, o);
+              const w = this.winNow(c, S, { time: Math.min(tLeft(), 500), nodes: nodesDef, vcfNodes: 30000 });
+              bd.remove(d);
+              if (!w) { all = false; break; }
+              if (!worst || w.line.length > worst.line.length) { worst = w; worstD = d; }
+            }
+            if (all && worst) res = { type: 'vc2', line: [m, worstD].concat(worst.line), defenses: D.length };
+            else if (all && !D.length) res = { type: 'vc2', line: [m, -1].concat(this.line(c)), defenses: 0 };
+          }
+        }
+        bd.remove(m);
+        if (res) return res;
+      }
+      return null;
+    }
+    _relevantDefs(c, zone) {
+      const bd = this.bd, o = 3 - c, b = bd.b, mark = new Uint8Array(SIZE);
+      for (const q of zone) {
+        mark[q] = 1;
+        for (let d = 0; d < 4; d++) {
+          const D = DIRS[d];
+          for (let s = -1; s <= 1; s += 2) for (let k = 1, p = q + s * D; k <= 6; k++, p += s * D) { if (b[p] === WALL) break; mark[p] = 1; }
+        }
+      }
+      const res = [], sc = [];
+      const so = bd.sh[o];
+      for (const q of REAL) {
+        if (b[q] !== EMPTY) continue;
+        const k = q * 4;
+        let own = false;
+        for (let d = 0; d < 4; d++) { const s2 = so[k + d]; if (s2 >= S_B3 && s2 !== S_OVER) { own = true; break; } }
+        if (!mark[q] && !own) continue;
+        if (!bd.legal(q, o)) continue;
+        res.push(q); sc.push((zone.has(q) ? 5000 : 0) + bd.score(q, o) + bd.score(q, c));
+      }
+      return res.map((_, i) => i).sort((a, b2) => sc[b2] - sc[a]).map(i => res[i]);
+    }
+  }
+  let PROVER = null;
+  function getProver() { if (!PROVER) PROVER = new Prover(); return PROVER; }
+
+  /* ===== AI の強さ =====
+   * 画面の設定値（秒・手数・ミスの多さなど）から探索の設定を作る */
+  const PRESETS = {
+    1: { time: 0.12, depth: 2, vcf: 0, vct: 0, miss: 9, safety: 0, solver: false },
+    2: { time: 0.35, depth: 4, vcf: 4, vct: 0, miss: 4, safety: 0, solver: false },
+    3: { time: 0.7, depth: 6, vcf: 10, vct: 2, miss: 1, safety: 1, solver: false },
+    4: { time: 1.4, depth: 10, vcf: 16, vct: 5, miss: 0, safety: 2, solver: false },
+    5: { time: 2.8, depth: 16, vcf: 22, vct: 7, miss: 0, safety: 2, solver: false },
+    6: { time: 8, depth: 20, vcf: 25, vct: 10, miss: 0, safety: 3, solver: true },
+  };
+  function toLevel(p) {
+    p = Object.assign({}, PRESETS[3], p || {});
+    const ms = Math.max(50, Math.round(p.time * 1000));
+    const L = {
+      time: ms, maxDepth: Math.max(1, p.depth | 0), vcfDepth: p.vcf | 0, vctDepth: p.vct | 0, vctTime: Math.max(150, ms * 0.5),
+      safety: Math.min(2, p.safety | 0), safetyTime: Math.max(200, ms * 0.6), safetyVct: Math.max(3, Math.min(6, p.vct | 0)),
+      safetyVctTime: Math.max(60, ms * 0.07), solver: !!p.solver || (p.safety | 0) >= 3,
+    };
+    const miss = p.miss | 0;
+    if (miss >= 6) { L.random = 3 + (miss - 5); L.missBlock = (miss - 5) * 0.09; }
+    else if (miss > 0) L.noise = miss * 22;
+    return L;
+  }
+  const LEVELS = {
+    1: { random: 6, missBlock: 0.45, time: 120 },
+    2: { time: 350, maxDepth: 4, vcfDepth: 4, noise: 90 },
+    3: { time: 700, maxDepth: 6, vcfDepth: 10, vctDepth: 2, vctTime: 250, safety: 1, safetyTime: 400, noise: 25 },
+    4: { time: 1400, maxDepth: 10, vcfDepth: 16, vctDepth: 5, vctTime: 700, safety: 2, safetyTime: 900, safetyVct: 4, safetyVctTime: 100 },
+    5: { time: 2800, maxDepth: 16, vcfDepth: 22, vctDepth: 7, vctTime: 1600, safety: 2, safetyTime: 1800, safetyVct: 5, safetyVctTime: 180 },
+  };
+
+  const REVIEW_LEVEL = { time: 700, maxDepth: 8, vcfDepth: 14, vctDepth: 4, vctTime: 350, safety: 2, safetyTime: 700, safetyVct: 3, safetyVctTime: 80 };
+
+  /* ===== 詰め問題の自動生成 ===== */
+  function genPuzzle(rule, kind, minLen, maxLen, timeMs, rng = Math.random) {
+    const S = getSearcher();
+    const t0 = now();
+    let bestFallback = null;
+    while (now() - t0 < timeMs) {
+      const bd = new Board(rule);
+      S.use(bd);
+      bd.place(CENTER, BLACK);
+      // ランダムな序盤
+      const nOpen = 2 + Math.floor(rng() * 3);
+      for (let i = 0; i < nOpen; i++) {
+        const c = bd.turn();
+        const cand = [];
+        for (const q of REAL) if (bd.b[q] === EMPTY && bd.nb[q] > 0 && dist(q, CENTER) <= 2 && bd.legal(q, c)) cand.push(q);
+        bd.place(cand[Math.floor(rng() * cand.length)], c);
+      }
+      for (let ply = 0; ply < 70; ply++) {
+        const c = bd.turn(), o = 3 - c;
+        if (bd.cnt[o][S_FIVE] === 0 && bd.cnt[c][S_FIVE] === 0 && bd.count >= 9 && !bd.hasWinningFour(c) && !bd.hasWinningFour(o)) {
+          let found = null;
+          const vf = S.vcf(c, kind === 'vcf' ? maxLen : 12, 60000);
+          if (kind === 'vcf') {
+            if (vf) found = vf;
+          } else if (!vf) {
+            const vt = S.vct(c, maxLen, 300);
+            if (vt) found = vt.line;
+          }
+          if (found) {
+            const k = Math.ceil(found.length / 2);
+            const p = { moves: bd.moves.slice(), toMove: c, line: found, len: k, rule, kind };
+            if (k >= minLen && k <= maxLen) return p;
+            if (k >= 2 && (!bestFallback || Math.abs(k - minLen) < Math.abs(bestFallback.len - minLen))) bestFallback = p;
+          }
+        }
+        if (bd.cnt[c][S_FIVE] > 0) break;
+        // 程よく隙のある着手
+        let m;
+        if (bd.cnt[o][S_FIVE] > 0 && rng() < 0.9) {
+          const cells = bd.findAll(o, S_FIVE).filter(q => bd.legal(q, c));
+          if (!cells.length) break;
+          m = cells[0];
+        } else {
+          const ms = S.genMoves(c, 2, 0, -1, false);
+          if (!ms.length) break;
+          m = ms[Math.floor(Math.pow(rng(), 1.6) * Math.min(ms.length, 5))];
+        }
+        bd.place(m, c);
+        if (bd.fiveLine(m)) break;
+      }
+    }
+    return bestFallback;
+  }
+
+  /* ===== ワーカー用ハンドラ ===== */
+  let SEARCHER = null;
+  function getSearcher() { if (!SEARCHER) SEARCHER = new Searcher(); return SEARCHER; }
+  const stripLine = l => l ? l.slice() : null;
+
+  /* 局面の検討：浅い読みから順に深め、見つかるたびに途中結果を送る */
+  function analyzePosition(msg, post) {
+    const bd = Board.from(msg.rule, msg.moves), S = getSearcher().use(bd), P = getProver().use(bd);
+    const me = msg.me, opp = 3 - me, toMove = bd.turn();
+    const deep = msg.deep, scale = deep ? 2.5 : 1;
+    const out = { toMove, me, phase: 0, done: false };
+    if (bd.fiveLine(bd.moves[bd.moves.length - 1] ?? -1)) { out.over = true; out.done = true; return out; }
+    const send = (phase) => { out.phase = phase; if (post) post(JSON.parse(JSON.stringify(out))); };
+    const pvOf = (c, t) => {
+      const ab = S.alphabeta(c, { time: t, maxDepth: 12 });
+      if (!ab) return null;
+      return { type: 'pv', line: (ab.pv || []).slice(0, 8), score: ab.score, depth: ab.depth };
+    };
+    // 「勝ち筋」側と「負け筋」側：それぞれ誰が攻め、いま手番か（now）手抜き前提か（threat）
+    const meMoves = toMove === me;
+    const winSide = { c: me, kind: meMoves ? 'now' : 'threat' };
+    const loseSide = { c: opp, kind: meMoves ? 'threat' : 'now' };
+    const found = (side, w) => Object.assign({ kind: side.kind }, w);
+    // 第1段：五・四追い・短い三四追い
+    const quick = { vcfDepth: 22, vcfNodes: 200000, vctDepth: 5, vctTime: 300 * scale };
+    let w = S.findWin(me, quick), l = S.findWin(opp, quick);
+    out.win = w ? found(winSide, w) : null;
+    out.lose = l ? found(loseSide, l) : null;
+    if (!out.win && meMoves) out.win = Object.assign({ kind: 'best' }, pvOf(me, 900 * scale));
+    if (!out.lose && !meMoves) out.lose = Object.assign({ kind: 'best' }, pvOf(opp, 900 * scale));
+    send(1);
+    const weak = r => !r || r.kind === 'best' || r.kind === 'lost';
+    // 第2段：証明数探索で長い三・四追い
+    if (weak(out.win)) { const r = P.prove(me, { time: 1200 * scale, nodes: 1.5e6 * scale }); if (r.status === 'win' && r.line.length) out.win = found(winSide, { type: 'vct', line: r.line }); }
+    if (weak(out.lose)) { const r = P.prove(opp, { time: 1200 * scale, nodes: 1.5e6 * scale }); if (r.status === 'win' && r.line.length) out.lose = found(loseSide, { type: 'vct', line: r.line }); }
+    send(2);
+    // 第3段：仕掛け（静かな一手のあとの三・四追い）
+    if (weak(out.win)) { const r = P.vc2(me, { time: 2200 * scale, quiet: deep ? 20 : 14 }); if (r) out.win = found(winSide, r); }
+    if (weak(out.lose)) { const r = P.vc2(opp, { time: 2200 * scale, quiet: deep ? 20 : 14 }); if (r) out.lose = found(loseSide, r); }
+    // どちらかの「最善手順」がもう負けを示しているとき
+    if (!out.lose && out.win && out.win.type === 'pv' && out.win.score < -WIN_TH) out.lose = { kind: 'lost', type: 'pv', line: out.win.line, score: out.win.score };
+    if (!out.win && out.lose && out.lose.type === 'pv' && out.lose.score < -WIN_TH) out.win = { kind: 'lost', type: 'pv', line: out.lose.line, score: out.lose.score };
+    out.phase = 3; out.done = true;
+    return out;
+  }
+
+  /* 対局中の警告：まず手早く、続けて深く（途中結果を送る） */
+  function warnCheck(msg, post) {
+    const bd = Board.from(msg.rule, msg.moves), S = getSearcher().use(bd), P = getProver().use(bd);
+    const me = msg.me, opp = 3 - me, mine = bd.turn() === me;
+    const o = { vcfDepth: 18, vcfNodes: 60000, vctDepth: 4, vctTime: 250 };
+    const res = { mine: mine ? S.findWin(me, o) : null, theirs: S.findWin(opp, o), deep: false };
+    if (post) post(Object.assign({}, res));
+    if (msg.deepTime) {
+      const t = msg.deepTime;
+      if (!res.theirs) { const r = P.prove(opp, { time: t * 0.25, nodes: 800000 }); if (r.status === 'win' && r.line.length) res.theirs = { type: 'vct', line: r.line }; }
+      if (mine && !res.mine) { const r = P.prove(me, { time: t * 0.2, nodes: 600000 }); if (r.status === 'win' && r.line.length) res.mine = { type: 'vct', line: r.line }; }
+      if (!res.theirs) { const r = P.vc2(opp, { time: t * 0.35, quiet: 12 }); if (r) res.theirs = r; }
+      if (mine && !res.mine) { const r = P.vc2(me, { time: t * 0.2, quiet: 10 }); if (r) res.mine = r; }
+    }
+    res.deep = true;
+    return res;
+  }
+
+  function handle(msg, post) {
+    const { type, id } = msg;
+    try {
+      if (type === 'ping') { post({ type, id, result: 'pong' }); return; }
+      if (type === 'think') {
+        const bd = Board.from(msg.rule, msg.moves), S = getSearcher().use(bd);
+        const r = S.think(bd.turn(), msg.params ? toLevel(msg.params) : (LEVELS[msg.level] || LEVELS[3]));
+        post({ type, id, result: r });
+      } else if (type === 'analyze') {
+        post({ type, id, result: analyzePosition(msg, r => post({ type: 'partial', id, result: r })) });
+      } else if (type === 'quick') {
+        post({ type, id, result: warnCheck(msg, r => post({ type: 'partial', id, result: r })) });
+      } else if (type === 'hints') {
+        const bd = Board.from(msg.rule, msg.moves), S = getSearcher().use(bd);
+        post({ type, id, result: S.hints(bd.turn(), msg.time || 900, 5) });
+      } else if (type === 'review') {
+        const moves = msg.moves, res = [];
+        const o = { vcfDepth: 18, vcfNodes: 120000, vctDepth: 5, vctTime: msg.vctTime || 350 };
+        const findAny = (bd, S, c) => {
+          const w = S.findWin(c, o);
+          if (w) return w;
+          const P = getProver().use(bd);
+          const r = P.prove(c, { time: msg.deep ? 900 : 300, nodes: msg.deep ? 900000 : 300000 });
+          if (r.status === 'win' && r.line.length) return { type: 'vct', line: r.line };
+          if (msg.deep) { const v = P.vc2(c, { time: 1500, quiet: 10 }); if (v) return v; }
+          return null;
+        };
+        for (let i = 0; i <= moves.length; i++) {
+          const bd = Board.from(msg.rule, moves.slice(0, i)), S = getSearcher().use(bd);
+          const last = i ? moves[i - 1] : -1;
+          if (last >= 0 && bd.fiveLine(last)) { res.push({ over: true }); break; }
+          const c = bd.turn();
+          const w = findAny(bd, S, c);
+          res.push(w ? { win: true, type: w.type, line: w.line } : { win: false });
+          post({ type: 'progress', id, done: i + 1, total: moves.length + 1 });
+        }
+        // 敗着の局面では代わりの最善手を調べる
+        const alts = {};
+        for (let i = 1; i < res.length; i++) {
+          if (res[i] && res[i].win && !res[i].over && (i < 2 || !(res[i - 2] && res[i - 2].win))) {
+            // 手 i（0始まりで i-1 番目の着手）が敗着候補
+            const bd = Board.from(msg.rule, moves.slice(0, i - 1)), S = getSearcher().use(bd);
+            const c = bd.turn();
+            const r = S.think(c, REVIEW_LEVEL);
+            let stillLost = false;
+            if (r && r.move >= 0) {
+              bd.place(r.move, c);
+              stillLost = !!findAny(bd, S, 3 - c);
+              bd.remove(r.move);
+            }
+            alts[i - 1] = { move: r ? r.move : -1, stillLost };
+          }
+        }
+        post({ type, id, result: { status: res, alts } });
+      } else if (type === 'puzzle') {
+        const p = genPuzzle(msg.rule, msg.kind, msg.minLen, msg.maxLen, msg.time || 6000);
+        post({ type, id, result: p });
+      } else if (type === 'puzzleMove') {
+        // msg.moves は受け方の手番の局面（攻め方が打った直後）
+        const bd = Board.from(msg.rule, msg.moves), S = getSearcher().use(bd);
+        const c = msg.attacker, o = 3 - c;
+        const last = msg.moves[msg.moves.length - 1];
+        if (bd.fiveLine(last)) { post({ type, id, result: { solved: true } }); return; }
+        let result;
+        if (msg.kind === 'vcf') {
+          if (bd.cnt[c][S_FIVE] === 0) result = { ok: false, why: 'notFour' };
+          else {
+            const fives = bd.findAll(c, S_FIVE);
+            if (fives.length >= 2) result = { ok: true, reply: fives[0], line: [fives[1]] };
+            else if (!bd.legal(fives[0], o)) result = { ok: true, reply: -1 };
+            else {
+              bd.place(fives[0], o);
+              const r = S.vcf(c, 20, 300000);
+              bd.remove(fives[0]);
+              result = r ? { ok: true, reply: fives[0], line: r } : { ok: false, why: 'noFollow', reply: fives[0] };
+            }
+          }
+        } else {
+          S.vtNodes = 0; S.vtLimit = 3e6; S.vtDeadline = now() + 3000; S.vtAbort = false; S.memo.clear(); S.vfFail = new Map();
+          let r = null;
+          for (let d = 1; d <= (msg.maxLen || 8) && !r; d++) { S.vtHit = false; r = S._vctD(c, d, 1); if (S.vtAbort || (!S.vtHit && !r)) break; }
+          if (r) result = { ok: true, reply: r[0], line: r.slice(1) };
+          else {
+            // 攻めが途切れた：受け方の良い手を示す
+            const S2 = S.alphabeta(o, { time: 400, maxDepth: 4 });
+            result = { ok: false, why: bd.cnt[c][S_FIVE] === 0 && !bd.hasWinningFour(c) ? 'notThreat' : 'escape', reply: S2 ? S2.move : -1 };
+          }
+        }
+        post({ type, id, result });
+      }
+    } catch (e) {
+      post({ type: 'error', id, message: String((e && e.stack) || e) });
+    }
+  }
+
+  G.GomokuEngine = {
+    N, W, PAD, EMPTY, BLACK, WHITE, WALL, FREE, RENJU, WIN, WIN_TH,
+    S_FIVE, S_F4, S_44, S_B4, S_F3, F_NONE, F_33, F_44, F_OVER, FNAME,
+    REAL, CENTER, toIdx, toX, toY, name, parseMove, dist,
+    Board, Searcher, Prover, LEVELS, PRESETS, toLevel, handle, genPuzzle, getSearcher, getProver,
+  };
+})(typeof self !== 'undefined' ? self : globalThis);
+
+</script>
+<script>
+(function () {
+  'use strict';
+  const E = window.GomokuEngine;
+  const { BLACK, WHITE, RENJU, FREE, WIN_TH, toIdx, toX, toY } = E;
+  const nm = E.name;
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+  const esc = s => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  const CN = c => c === BLACK ? '黒' : '白';
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem('gomoku-dojo.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem('gomoku-dojo.' + k, JSON.stringify(v)); } catch (e) { /* 保存できない環境でも動作は続ける */ } },
+  };
+
+  /* ===== 珠型（黒1=天元、白2=直接 h9 / 間接 i9、黒3 の相対位置 dx 右 / dy 上） ===== */
+  const OPENINGS = [
+    ['寒星', 'かんせい', 'D', 0, 2], ['渓月', 'けいげつ', 'D', 1, 2], ['疎星', 'そせい', 'D', 2, 2], ['花月', 'かげつ', 'D', 1, 1],
+    ['残月', 'ざんげつ', 'D', 2, 1], ['雨月', 'うげつ', 'D', 1, 0], ['金星', 'きんせい', 'D', 2, 0], ['松月', 'しょうげつ', 'D', 0, -1],
+    ['丘月', 'きゅうげつ', 'D', 1, -1], ['新月', 'しんげつ', 'D', 2, -1], ['瑞星', 'ずいせい', 'D', 0, -2], ['山月', 'さんげつ', 'D', 1, -2],
+    ['遊星', 'ゆうせい', 'D', 2, -2],
+    ['長星', 'ちょうせい', 'I', 2, 2], ['峡月', 'きょうげつ', 'I', 1, 2], ['恒星', 'こうせい', 'I', 0, 2], ['水月', 'すいげつ', 'I', -1, 2],
+    ['流星', 'りゅうせい', 'I', -2, 2], ['雲月', 'うんげつ', 'I', 0, 1], ['浦月', 'ほげつ', 'I', -1, 1], ['嵐月', 'らんげつ', 'I', -2, 1],
+    ['銀月', 'ぎんげつ', 'I', -1, 0], ['明星', 'みょうじょう', 'I', -2, 0], ['斜月', 'しゃげつ', 'I', -1, -1], ['名月', 'めいげつ', 'I', -2, -1],
+    ['彗星', 'すいせい', 'I', -2, -2],
+  ];
+  const openingMoves = o => [toIdx(7, 7), o[2] === 'D' ? toIdx(7, 6) : toIdx(8, 6), toIdx(7 + o[3], 7 - o[4])];
+  const LEVEL_NAMES = { 0: 'カスタム', 1: '入門', 2: '初級', 3: '中級', 4: '上級', 5: '達人', 6: '最強' };
+  const LEVEL_DESC = {
+    0: '細かく調整した設定で打ちます。',
+    1: 'ほぼ直感で打ちます。三を見落とすこともあります。',
+    2: '浅く読みます。短い四追いは見逃しません。',
+    3: '中盤の攻防を読み、短い三・四追いも使います。',
+    4: '深く読み、相手の四追い・三四追いを警戒して受けます。',
+    5: '時間をかけて最も深く読みます（1手数秒）。',
+    6: '必勝を証明できればその手順で勝ち切り、負けが証明された手は打ちません。1手に最大8秒ほど解析します。',
+  };
+  const TYPE_LABEL = { five: '五', vcf: '四追い', vct: '三・四追い', vc2: '仕掛けからの三・四追い', pv: '読み筋' };
+  const TIMES = [0.1, 0.2, 0.35, 0.5, 0.7, 1, 1.4, 2, 2.8, 4, 6, 8, 12, 20, 30];
+  const SAFETY_NAMES = ['しない', '四追いまで', '三・四追いまで', '完全解析'];
+  const presetParams = lv => Object.assign({}, E.PRESETS[lv] || E.PRESETS[3]);
+  const fmtSec = t => (+(+t).toFixed(2)) + '秒';
+
+  /* ===== エンジンとの通信（Web Worker。使えない環境ではこのページ内で計算） ===== */
+  let workerURL = null;
+  function getWorkerURL() {
+    if (!workerURL) {
+      const src = document.getElementById('engine-src').textContent +
+        '\nself.onmessage=function(e){GomokuEngine.handle(e.data,function(m){self.postMessage(m);});};';
+      workerURL = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+    }
+    return workerURL;
+  }
+  let forceLocal = typeof Worker === 'undefined';
+  class Client {
+    constructor() { this.seq = 0; this.pending = new Map(); this.w = null; }
+    _ensure() {
+      if (forceLocal || this.w) return;
+      try {
+        this.w = new Worker(getWorkerURL());
+        this.w.onmessage = e => this._msg(e.data);
+        this.w.onerror = ev => { if (ev && ev.preventDefault) ev.preventDefault(); this._fallback(); };
+      } catch (e) { this._fallback(); }
+    }
+    _fallback() {
+      if (this.w) { try { this.w.terminate(); } catch (e) { /* noop */ } }
+      this.w = null; forceLocal = true;
+      for (const p of this.pending.values()) if (!p.local) this._runLocal(p.msg);
+      renderChips();
+    }
+    _runLocal(msg) {
+      const p = this.pending.get(msg.id);
+      if (p) p.local = true;
+      setTimeout(() => { if (this.pending.has(msg.id)) E.handle(msg, m => this._msg(m)); }, 30);
+    }
+    _msg(m) {
+      const p = this.pending.get(m.id);
+      if (!p) return;
+      if (m.type === 'progress' || m.type === 'partial') { if (p.onProgress) p.onProgress(m); return; }
+      this.pending.delete(m.id);
+      if (m.type === 'error') { console.error(m.message); p.reject(new Error(m.message)); } else p.resolve(m.result);
+    }
+    call(msg, onProgress) {
+      this._ensure();
+      const id = ++this.seq;
+      msg = Object.assign({}, msg, { id });
+      return new Promise((resolve, reject) => {
+        this.pending.set(id, { resolve, reject, onProgress, msg, local: false });
+        if (forceLocal || !this.w) this._runLocal(msg); else this.w.postMessage(msg);
+      });
+    }
+    cancel() {
+      for (const p of this.pending.values()) p.reject(new Error('cancel'));
+      this.pending.clear();
+      if (this.w) { this.w.terminate(); this.w = null; }
+    }
+    get busy() { return this.pending.size > 0; }
+  }
+  const aiC = new Client(), anC = new Client(), rvC = new Client(), wnC = new Client();
+
+  /* ===== 状態 ===== */
+  const prefs = Object.assign({ numbers: true, forbidden: true, warn: true }, store.get('prefs', {}));
+  const settings = Object.assign({ rule: RENJU, human: BLACK, level: 3, opening: '' }, store.get('settings', {}));
+  if (!(settings.level >= 0 && settings.level <= 6)) settings.level = 3;
+  if (!settings.params || typeof settings.params !== 'object') settings.params = presetParams(settings.level || 3);
+  let game = null;
+  let view = 0;
+  let tab = 'play';
+  let line = null;          // 盤上で再生中の手順
+  let hints = null;         // 候補手の印
+  let thinking = false, gen = 0, lastAI = null;
+  let warn = null;
+  let hover = -1;
+  let resignArm = 0;
+  const analysis = { key: '', data: null, loading: false, persp: 0, deep: false, err: false };
+  let review = null;
+  const puzzle = Object.assign({ p: null, moves: [], state: 'idle', msg: '', busy: false, sol: null, peeked: false, counted: false },
+    { kind: store.get('pzKind', 'vcf'), len: store.get('pzLen', 3), stats: store.get('pzStats', { solved: 0, tried: 0 }) });
+
+  const isPuzzle = () => tab === 'puzzle' && !!puzzle.p;
+  const curMoves = () => isPuzzle() ? puzzle.moves : game.moves.slice(0, view);
+  const curRule = () => isPuzzle() ? puzzle.p.rule : game.rule;
+  const turnOf = ms => (ms.length & 1) ? WHITE : BLACK;
+  let MB = null, MBkey = '';
+  function mirror() {
+    const ms = curMoves(), key = curRule() + ':' + ms.join(',');
+    if (key !== MBkey) { MB = E.Board.from(curRule(), ms); MBkey = key; }
+    return MB;
+  }
+  const live = () => !isPuzzle() && view === game.moves.length;
+  const humanTurn = () => live() && !game.result && !thinking && turnOf(game.moves) === game.human;
+
+  function saveGame() {
+    store.set('game', {
+      rule: game.rule, human: game.human, level: game.level, params: game.params, start: game.start, opening: game.opening,
+      moves: game.moves.map(nm), result: game.result ? { winner: game.result.winner, reason: game.result.reason } : null,
+    });
+  }
+  function loadGame() {
+    const g = store.get('game', null);
+    if (!g || !Array.isArray(g.moves)) return false;
+    const moves = g.moves.map(E.parseMove);
+    if (moves.some(q => q < 0)) return false;
+    const bd = new E.Board(g.rule === FREE ? FREE : RENJU);
+    for (let i = 0; i < moves.length; i++) { if (bd.b[moves[i]] !== 0) return false; bd.place(moves[i], (i & 1) ? WHITE : BLACK); }
+    const lv = Math.min(6, Math.max(0, g.level == null ? 3 : g.level | 0));
+    game = { rule: bd.rule, human: g.human === WHITE ? WHITE : BLACK, level: lv, params: g.params && typeof g.params === 'object' ? g.params : presetParams(lv || 3), moves, start: g.start | 0, opening: g.opening || '', result: null };
+    if (moves.length) {
+      const five = bd.fiveLine(moves[moves.length - 1]);
+      if (five) game.result = { winner: turnOf(moves.slice(0, -1)), reason: 'five', cells: five };
+      else if (g.result) game.result = { winner: g.result.winner, reason: g.result.reason };
+    }
+    view = moves.length;
+    return true;
+  }
+
+  /* ===== 対局の進行 ===== */
+  function cancelAI() { gen++; if (thinking) { thinking = false; aiC.cancel(); } }
+  function newGame() {
+    cancelAI();
+    const s = settings;
+    game = { rule: s.rule, human: s.human, level: s.level, params: Object.assign({}, s.params), moves: [], start: 0, opening: s.opening || '', result: null };
+    const o = OPENINGS.find(x => x[0] === s.opening);
+    if (o) { game.moves = openingMoves(o); game.start = 3; }
+    view = game.moves.length; line = null; hints = null; warn = null; review = null; lastAI = null;
+    if (tab === 'puzzle') switchTab('play');
+    saveGame(); renderAll(); maybeAI(); revealBoard();
+    toast(o ? `珠型「${o[0]}」から始めます` : '対局を始めます');
+  }
+  function maybeAI() {
+    if (game.result || isPuzzle()) return;
+    if (view !== game.moves.length) return;
+    if (turnOf(game.moves) !== game.human) aiTurn();
+    else checkWarn();
+  }
+  async function aiTurn() {
+    const g = ++gen;
+    thinking = true; warn = null;
+    renderAll();
+    const t0 = performance.now();
+    let r;
+    try { r = await aiC.call({ type: 'think', rule: game.rule, moves: game.moves.slice(), params: game.params }); }
+    catch (e) { if (g === gen) { thinking = false; renderAll(); } return; }
+    const el = performance.now() - t0;
+    if (el < 380) await sleep(380 - el);
+    if (g !== gen) return;
+    thinking = false;
+    lastAI = Object.assign({ color: turnOf(game.moves) }, r);
+    if (r.move == null || r.move < 0) { game.result = { winner: 0, reason: 'full' }; saveGame(); renderAll(); return; }
+    playMove(r.move);
+  }
+  function playMove(q) {
+    cancelWarn();
+    const c = turnOf(game.moves);
+    game.moves.push(q); view = game.moves.length;
+    line = null; hints = null; warn = null; review = null; stopAuto();
+    const bd = mirror();
+    const five = bd.fiveLine(q);
+    if (five) game.result = { winner: c, reason: 'five', cells: five };
+    else if (game.moves.length >= 225) game.result = { winner: 0, reason: 'full' };
+    saveGame(); renderAll();
+    if (game.result) onGameOver(); else maybeAI();
+  }
+  function onGameOver() {
+    const r = game.result;
+    if (r.winner === game.human) toast('あなたの勝ちです。振り返りで手順を確かめましょう');
+    else if (r.winner) toast('AIの勝ちです。「振り返り」で敗着を探せます');
+  }
+  function undo() {
+    if (isPuzzle()) return;
+    cancelAI();
+    if (view !== game.moves.length) view = game.moves.length;
+    const min = game.start;
+    if (game.moves.length <= min) { toast('これ以上は戻せません'); return; }
+    // 自分の手番まで戻す（自分の着手を1つ取り消す）
+    game.moves.pop();
+    while (game.moves.length > min && turnOf(game.moves) !== game.human) game.moves.pop();
+    game.result = null; view = game.moves.length; line = null; hints = null; review = null; lastAI = null;
+    saveGame(); renderAll(); maybeAI();
+  }
+  function branchHere(moves, stay) {
+    cancelAI();
+    game.moves = moves.slice(); game.result = null;
+    if (game.start > game.moves.length) game.start = 0;
+    view = game.moves.length; line = null; hints = null; review = null; warn = null; stopAuto();
+    const last = game.moves[game.moves.length - 1];
+    if (last != null) {
+      const bd = mirror(), five = bd.fiveLine(last);
+      if (five) game.result = { winner: turnOf(game.moves.slice(0, -1)), reason: 'five', cells: five };
+    }
+    if (!stay && tab !== 'play' && tab !== 'analyze') switchTab('play');
+    saveGame(); renderAll(); maybeAI();
+    if (!stay) toast('この局面から対局を続けます');
+  }
+  function setView(v) {
+    if (isPuzzle()) return;
+    v = Math.max(0, Math.min(game.moves.length, v));
+    if (v === view) return;
+    view = v; line = null; hints = null; stopAuto();
+    renderAll();
+    if (v === game.moves.length && !thinking) checkWarn();
+  }
+
+  function cancelWarn() { if (wnC.busy) wnC.cancel(); }
+  async function checkWarn() {
+    const can = prefs.warn && !game.result && live() && turnOf(game.moves) === game.human && game.moves.length >= 4;
+    if (!can) { if (warn) { warn = null; renderWarns(); } return; }
+    const key = game.rule + ':' + game.moves.join(',');
+    if (warn && warn.key === key) return;
+    cancelWarn();
+    warn = { key, loading: true }; renderWarns();
+    const apply = r => { if (warn && warn.key === key) { warn = { key, mine: r.mine, theirs: r.theirs, deep: r.deep }; renderWarns(); } };
+    try {
+      const r = await wnC.call({ type: 'quick', rule: game.rule, moves: game.moves.slice(), me: game.human, deepTime: 5000 }, m => { if (m.type === 'partial') apply(m.result); });
+      apply(r);
+    } catch (e) { /* 取り消し */ }
+  }
+  async function askHints() {
+    if (!humanTurn()) { toast('あなたの手番で使えます'); return; }
+    const key = game.moves.join(',');
+    $('#btn-hint').disabled = true;
+    try {
+      const r = await aiC.call({ type: 'hints', rule: game.rule, moves: game.moves.slice(), time: 900 });
+      if (game.moves.join(',') === key && live()) { hints = r; line = null; renderAll(); toast('候補手を盤に表示しました（1が最有力）'); }
+    } catch (e) { /* noop */ }
+    renderPlay();
+  }
+
+  /* ===== 手順の再生 ===== */
+  let autoTimer = 0;
+  function showLine(seq, first, kind, title) {
+    if (!seq || !seq.length) return;
+    const base = curMoves().slice();
+    const bd = E.Board.from(curRule(), base);
+    const notes = [];
+    let col = first;
+    for (const q of seq) {
+      if (q >= 0 && bd.b[q] === 0) { notes.push(bd.describe(q, col)); bd.place(q, col); }
+      else notes.push({ tags: [col === BLACK && curRule() === RENJU ? '禁じ手の点しかなく止められない' : '受ける手がない'], kind: 'none' });
+      col = 3 - col;
+    }
+    line = { base, key: curRule() + ':' + base.join(','), seq: seq.slice(), first, kind, title, step: 1, notes };
+    hints = null; stopAuto();
+    renderAll(); revealBoard();
+  }
+  function lineValid() { return line && line.key === curRule() + ':' + curMoves().join(','); }
+  function lineStep(s) { if (!line) return; line.step = Math.max(0, Math.min(line.seq.length, s)); renderLinebar(); renderAnalysisSteps(); draw(); }
+  function stopAuto() { if (autoTimer) { clearInterval(autoTimer); autoTimer = 0; } setAutoIcon(); }
+  function toggleAuto() {
+    if (!line) return;
+    if (autoTimer) { stopAuto(); return; }
+    if (line.step >= line.seq.length) line.step = 0;
+    autoTimer = setInterval(() => {
+      if (!line || line.step >= line.seq.length) { stopAuto(); return; }
+      lineStep(line.step + 1);
+      if (line.step >= line.seq.length) stopAuto();
+    }, 850);
+    setAutoIcon(); lineStep(line.step + 1);
+  }
+  function setAutoIcon() { const p = $('#lb-auto-ico'); if (p) p.setAttribute('d', autoTimer ? 'M7 5h3.6v14H7zM13.4 5H17v14h-3.6z' : 'M7.5 5v14L18 12z'); }
+  function closeLine() { line = null; stopAuto(); renderAll(); }
+
+  /* ===== リセット（2回押しで確定） ===== */
+  let resetArm = 0;
+  const canReset = () => !!game && (game.moves.length > game.start || !!game.result);
+  function resetGame() {
+    cancelAI();
+    game.moves = game.moves.slice(0, game.start);
+    game.result = null;
+    view = game.moves.length; line = null; hints = null; warn = null; review = null; lastAI = null; stopAuto();
+    saveGame(); renderAll(); maybeAI();
+    toast('対局をリセットしました。最初から打てます');
+  }
+  function onReset() {
+    if (!canReset()) return;
+    if (!resetArm) {
+      resetArm = setTimeout(() => { resetArm = 0; renderResetButtons(); }, 3000);
+      renderResetButtons();
+      return;
+    }
+    clearTimeout(resetArm); resetArm = 0;
+    const fromHome = screen === 'home';
+    resetGame();
+    if (fromHome) openApp('play');
+  }
+  function renderResetButtons() {
+    const ok = canReset();
+    $$('[data-reset]').forEach(b => {
+      b.disabled = !ok;
+      const label = resetArm ? 'もう一度押すとリセット' : (b.dataset.label || 'リセット');
+      const span = b.querySelector('span');
+      (span || b).textContent = label;
+      b.classList.toggle('armed', !!resetArm);
+    });
+  }
+
+  /* ===== ホーム ===== */
+  let screen = 'home';
+  function showHome() {
+    screen = 'home'; stopAuto();
+    $('#home').hidden = false; $('#layout').hidden = true; $('#btn-home').hidden = true;
+    renderHome(); window.scrollTo(0, 0);
+  }
+  function openApp(t) {
+    screen = 'app';
+    $('#home').hidden = true; $('#layout').hidden = false; $('#btn-home').hidden = false;
+    if (t) switchTab(t);
+    renderAll();
+    requestAnimationFrame(() => resize());
+    window.scrollTo(0, 0);
+  }
+  function renderHome() {
+    if (screen !== 'home') return;
+    const g = game, inProg = !g.result && g.moves.length > g.start, fin = !!g.result;
+    const turn = turnOf(g.moves);
+    let eb, title, desc, actions;
+    if (inProg) {
+      eb = '対局の途中です';
+      title = '続きから打ちましょう';
+      desc = `${g.moves.length}手目まで進んでいます。` + (thinking ? 'AIが次の手を考えています。' : turn === g.human ? '次はあなたの番です。' : '次はAIの番です。');
+      actions = '<button class="btn primary" data-act="continue">続きから打つ</button>' +
+        '<button class="btn" data-reset data-label="最初からやり直す"></button>' +
+        '<button class="btn" data-act="settings">設定を変えて新しく</button>';
+    } else if (fin) {
+      const r = g.result;
+      eb = '前回の対局';
+      title = r.winner === 0 ? '引き分けで終わりました' : r.reason === 'resign' ? `投了で${CN(r.winner)}の勝ちになりました` : r.winner === g.human ? 'あなたの勝ちで終わりました' : 'AIの勝ちで終わりました';
+      desc = `全${g.moves.length}手の対局です。振り返りで、敗着や勝ちを逃した手を確かめられます。`;
+      actions = '<button class="btn primary" data-act="review">振り返る</button>' +
+        '<button class="btn" data-reset data-label="同じ設定でもう一局"></button>' +
+        '<button class="btn" data-act="settings">設定を変える</button>';
+    } else {
+      eb = 'オフライン ・ 15路盤';
+      title = 'AIと一局打ちましょう';
+      desc = 'あなたの手番ごとに、相手の狙い（負け筋）と自分の勝ち筋をAIが確かめます。対局のあとは振り返りで手順を見直せます。';
+      actions = '<button class="btn primary" data-act="start">対局を始める</button><button class="btn" data-act="settings">設定を変える</button>';
+    }
+    const st = inProg || fin ? g : settings;
+    $('#hero-eyebrow').textContent = eb;
+    $('#hero-title').textContent = title;
+    $('#hero-desc').textContent = desc;
+    $('#hero-meta').innerHTML = `<span class="chip">ルール <b>${st.rule === RENJU ? '連珠' : '自由'}</b></span><span class="chip">あなた <b>${CN(st.human)}</b></span><span class="chip">AI <b>${LEVEL_NAMES[st.level]}</b></span>` +
+      ((inProg || fin ? g.opening : settings.opening) ? `<span class="chip">珠型 <b>${esc(inProg || fin ? g.opening : settings.opening)}</b></span>` : '');
+    $('#hero-actions').innerHTML = actions;
+    renderResetButtons();
+    const ms = g.moves.length ? g.moves : [];
+    miniBoard($('#hero-board'), ms.map((q, i) => [q, (i & 1) ? WHITE : BLACK]), [], 0, 0, 15, {
+      stars: true, last: ms.length ? ms[ms.length - 1] : -1,
+      five: g.result && g.result.cells, fiveColor: g.result && g.result.winner === g.human ? BC.win : BC.lose,
+    });
+    $('#hc-play').textContent = `${settings.rule === RENJU ? '連珠' : '自由ルール'} ・ あなた${CN(settings.human)} ・ AI${LEVEL_NAMES[settings.level]}`;
+    $('#hc-analyze').textContent = g.moves.length ? `${g.moves.length}手目の局面を読めます` : '石を置くと使えます';
+    $('#hc-review').textContent = fin ? `前回の対局（${g.moves.length}手）を分析できます` : inProg ? '対局の途中まででも分析できます' : '対局のあとに使います';
+    $('#hc-puzzle').textContent = `正解 ${puzzle.stats.solved} ／ 挑戦 ${puzzle.stats.tried}`;
+  }
+
+  function revealBoard() {
+    const el = $('#status'), r = el.getBoundingClientRect();
+    if (r.top < 0 || r.top > window.innerHeight * .4) el.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
+
+  /* ===== 検討 ===== */
+  let anTimer = 0;
+  function perspective() { return analysis.persp || (isPuzzle() ? puzzle.p.toMove : game.human); }
+  function requestAnalysis(force) {
+    if (tab !== 'analyze') return;
+    const ms = curMoves().slice(), persp = perspective();
+    const key = curRule() + '|' + persp + '|' + (analysis.deep ? 1 : 0) + '|' + ms.join(',');
+    if (!force && analysis.key === key && (analysis.data || analysis.loading)) return;
+    analysis.key = key; analysis.data = null; analysis.loading = true; analysis.err = false;
+    renderAnalysis();
+    clearTimeout(anTimer);
+    anTimer = setTimeout(async () => {
+      if (anC.busy) anC.cancel();
+      try {
+        const r = await anC.call({ type: 'analyze', rule: curRule(), moves: ms, me: persp, deep: analysis.deep }, m => {
+          if (m.type === 'partial' && analysis.key === key) { analysis.data = m.result; analysis.loading = false; renderAnalysis(); }
+        });
+        if (analysis.key === key) { analysis.data = r; analysis.loading = false; renderAnalysis(); }
+      } catch (e) {
+        if (analysis.key === key && e.message !== 'cancel') { analysis.loading = false; analysis.err = true; renderAnalysis(); }
+      }
+    }, 200);
+  }
+  function evalText(score, c) {
+    if (score > WIN_TH) return CN(c) + 'の必勝';
+    if (score < -WIN_TH) return CN(3 - c) + 'の必勝';
+    const a = Math.abs(score), side = score >= 0 ? c : 3 - c;
+    if (a < 60) return '互角';
+    if (a < 250) return CN(side) + 'やや良し';
+    if (a < 800) return CN(side) + '良し';
+    return CN(side) + '優勢';
+  }
+  function lineCard(res, owner, kind, toMove) {
+    // kind: 'win'（勝ち筋）| 'lose'（負け筋）
+    const me = perspective();
+    const pillCls = kind === 'win' ? 'win' : 'lose';
+    const pillTxt = kind === 'win' ? '勝ち筋' : '負け筋';
+    if (!res || !res.line || !res.line.length) {
+      const txt = kind === 'win'
+        ? '相手が正しく受ければ、今のところ必勝の狙いはありません。'
+        : '相手には今のところ必勝の狙いが見つかりません。';
+      return `<div class="card"><div class="card-head"><span class="pill mute">${pillTxt}</span><h3>${kind === 'win' ? '狙いなし' : '安全'}</h3></div><p>${txt}</p></div>`;
+    }
+    const n = res.line.length;
+    const first = res.kind === 'threat' ? owner : toMove;
+    let title = '', desc = '';
+    const tl = TYPE_LABEL[res.type] || '';
+    if (kind === 'win') {
+      if (res.kind === 'now') { title = `${tl}で勝てます`; desc = `${CN(me)}の番です。この手順で${n}手目に五ができます。`; }
+      else if (res.kind === 'best') { title = '必勝手順はまだありません'; desc = `AIの読み筋（最善と思われる進行）を表示します。形勢：${evalText(res.score, first)}。`; }
+      else if (res.kind === 'threat') { title = `狙い：${tl}`; desc = `相手（${CN(3 - me)}）が受けなければ、${tl}で勝てます（${n}手）。相手はこれを防ぐ必要があります。`; }
+      else { title = '相手は受けきれません'; desc = '相手の最善の抵抗でも、こちらの勝ちが見えています。'; }
+    } else {
+      if (res.kind === 'now') { title = `${tl}で負けます`; desc = `相手（${CN(3 - me)}）の番です。この手順で${n}手目に相手の五ができます。`; }
+      else if (res.kind === 'best') { title = '相手の最善手順'; desc = `相手に必勝手順は見つかりませんでした。相手の最善と思われる進行です。形勢：${evalText(res.score, first)}。`; }
+      else if (res.kind === 'threat') { title = `相手の狙い：${tl}`; desc = `受けずに放っておくと、${tl}で負けます（${n}手）。次の一手で防ぎましょう。`; }
+      else { title = 'どう打っても負けの局面'; desc = '最善の抵抗でも、相手の勝ちが見えています。'; }
+    }
+    if (res.type === 'vc2') {
+      // 仕掛け：最初の一手は直接の脅威ではないが、受け方のどの手にも三・四追いが残る
+      const q0 = nm(res.line[0]);
+      const proof = '受け方のすべての候補に対して三・四追いが残ることを確かめた、証明済みの手順です（表示している受けは最も粘る一例）。';
+      if (kind === 'win') {
+        if (res.kind === 'now') { title = `${q0} の仕掛けで勝てます`; desc = `${q0} は四や三ではない静かな手ですが、相手がどう受けても三・四追いで勝てます。${proof}`; }
+        else { title = `狙い：${q0} の仕掛け`; desc = `相手が手を抜くと、${q0} からどう受けられても勝てる形になります。相手は先にこれを防ぐ必要があります。`; }
+      } else {
+        if (res.kind === 'now') { title = `相手の ${q0} の仕掛けで負けます`; desc = `相手（${CN(3 - me)}）が ${q0} に打つと、どう受けても三・四追いで負けます。${proof}`; }
+        else { title = `相手の狙い：${q0} の仕掛け`; desc = `このまま放っておくと、相手が ${q0} に打った時点で受けきれなくなります。次の一手で防ぎましょう（${q0} を先に押さえるのも一案です）。`; }
+      }
+    }
+    const strong = res.kind !== 'best';
+    const id = kind + '-' + Math.random().toString(36).slice(2, 7);
+    cardLines[id] = { seq: res.line, first, kind, title: `${pillTxt}：${title}` };
+    const bd = E.Board.from(curRule(), curMoves());
+    let col = first;
+    const items = res.line.slice(0, 40).map((q, i) => {
+      let tags;
+      if (q >= 0 && bd.b[q] === 0) { tags = bd.describe(q, col).tags.join('・'); bd.place(q, col); }
+      else tags = '受けられない';
+      const html = `<li><button data-line="${id}" data-step="${i + 1}"><span class="n">${i + 1}</span><span class="dot ${col === BLACK ? 'b' : 'w'}"></span><span class="co">${q >= 0 ? nm(q) : '—'}</span><span class="tg">${esc(tags)}</span></button></li>`;
+      col = 3 - col;
+      return html;
+    }).join('');
+    return `<div class="card ${strong ? 'k-' + pillCls : ''}">
+      <div class="card-head"><span class="pill ${strong ? pillCls : 'mute'}">${pillTxt}</span><h3>${esc(title)}</h3></div>
+      <p>${esc(desc)}</p>
+      <ol class="steps">${items}</ol>
+      <button class="btn small" data-play="${id}">盤上で順に見る（${n}手）</button>
+    </div>`;
+  }
+  let cardLines = {};
+  function renderAnalysis() {
+    if (tab !== 'analyze') return;
+    const ms = curMoves(), persp = perspective(), toMove = turnOf(ms);
+    $('#an-title').textContent = isPuzzle() ? '問題の局面' : (ms.length ? `${ms.length}手目までの局面` : '初期局面');
+    $('#an-sub').textContent = `次は${CN(toMove)}の番 ・ ${CN(persp)}の立場で読みます`;
+    $$('#an-persp button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === persp)));
+    $('#an-deep').checked = analysis.deep;
+    const body = $('#an-body');
+    cardLines = {};
+    if (ms.length === 0) { body.innerHTML = '<p class="empty">石を置くと検討できます。</p>'; return; }
+    if (analysis.loading) { body.innerHTML = '<div class="loading"><span class="spinner"></span>勝ち筋と負け筋を読んでいます…</div>'; return; }
+    if (analysis.err) { body.innerHTML = '<p class="empty">読みの途中で問題が起きました。局面を動かすと読み直します。</p>'; return; }
+    const d = analysis.data;
+    if (!d) { body.innerHTML = ''; return; }
+    if (d.over) { body.innerHTML = '<p class="empty">この局面はすでに五ができて終局しています。</p>'; return; }
+    const stage = !d.done ? `<div class="deeper"><span class="spinner"></span>${d.phase <= 1 ? 'さらに深く読んでいます（長い三・四追いを証明中）' : '仕掛けの一手（静かな手からの勝ち）を調べています'}…</div>` : '';
+    body.innerHTML = `<div style="display:grid;gap:10px">${lineCard(d.win, persp, 'win', d.toMove)}${lineCard(d.lose, 3 - persp, 'lose', d.toMove)}${stage}</div>`;
+    renderAnalysisSteps();
+  }
+  function renderAnalysisSteps() {
+    $$('#an-body .steps button').forEach(b => {
+      const L = cardLines[b.dataset.line];
+      b.classList.toggle('cur', !!(line && lineValid() && L && line.title === L.title && line.seq.join() === L.seq.join() && +b.dataset.step === line.step));
+    });
+  }
+
+  /* ===== 振り返り ===== */
+  async function runReview() {
+    if (!game.moves.length) { toast('まだ着手がありません'); return; }
+    rvC.cancel();
+    const moves = game.moves.slice(), key = game.rule + ':' + moves.join(',');
+    review = { key, running: true, done: 0, total: moves.length + 1 };
+    renderReview();
+    try {
+      const r = await rvC.call({ type: 'review', rule: game.rule, moves, vctTime: 350, deep: $('#rv-deep').checked }, m => {
+        if (m.type === 'progress' && review && review.key === key) { review.done = m.done; review.total = m.total; renderReviewProgress(); }
+      });
+      if (!review || review.key !== key) return;
+      review = { key, running: false, status: r.status, alts: r.alts, marks: computeMarks(r.status, r.alts, moves), moves };
+    } catch (e) { if (review && review.key === key) review = null; }
+    renderReview(); renderKifu();
+  }
+  function computeMarks(st, alts, moves) {
+    const marks = [];
+    for (let j = 0; j < moves.length; j++) {
+      const before = st[j], after = st[j + 1], after2 = st[j + 2], prevOpp = j >= 1 ? st[j - 1] : null;
+      let m = null;
+      if (after && after.over) m = { k: 'five' };
+      else if (after) {
+        if (before && before.win && after2 && !after2.over && !after2.win) m = { k: 'miss', line: before.line, type: before.type };
+        if (after.win && !(prevOpp && prevOpp.win)) {
+          const alt = alts[j];
+          m = { k: alt && alt.stillLost ? 'lost' : 'blunder', line: after.line, type: after.type, alt: alt ? alt.move : -1, missed: m };
+        } else if (!m && before && before.win && after2 && (after2.win || after2.over)) m = { k: 'keep' };
+      }
+      marks.push(m);
+    }
+    return marks;
+  }
+  function renderReviewProgress() {
+    if (!review || !review.running) return;
+    $('#rv-ptext').textContent = `分析中 ${review.done} / ${review.total} 局面`;
+    $('#rv-pbar').style.width = (100 * review.done / Math.max(1, review.total)) + '%';
+  }
+  function renderReview() {
+    const valid = review && review.key === game.rule + ':' + game.moves.join(',');
+    $('#rv-progress').hidden = !(review && review.running);
+    $('#btn-review').disabled = !!(review && review.running) || !game.moves.length;
+    $('#btn-review').textContent = valid && !review.running ? 'もう一度分析する' : 'この対局を分析する';
+    renderReviewProgress();
+    const box = $('#rv-result');
+    if (!review || review.running) { box.innerHTML = ''; return; }
+    if (!valid) { box.innerHTML = '<p class="empty">対局が進んだため、前回の分析結果は消えました。</p>'; return; }
+    const ms = review.moves, marks = review.marks;
+    const count = (c, k) => marks.filter((m, j) => m && m.k === k && ((j & 1) ? WHITE : BLACK) === c).length;
+    const you = game.human, ai = 3 - you;
+    const items = [];
+    marks.forEach((m, j) => {
+      if (!m || !['blunder', 'miss', 'lost'].includes(m.k)) return;
+      const c = (j & 1) ? WHITE : BLACK, who = c === you ? 'あなた' : 'AI';
+      const n = m.line ? m.line.length : 0, tl = TYPE_LABEL[m.type] || '';
+      let pill = '', txt = '', btns = '';
+      if (m.k === 'blunder') {
+        pill = '<span class="pill lose">敗着</span>';
+        txt = `この手のあと、${CN(3 - c)}に${tl}（${n}手）の勝ち筋が生まれました。` + (m.alt >= 0 ? `代わりに <b>${nm(m.alt)}</b> なら防げた可能性があります。` : '');
+        if (m.missed) txt += ` また、この局面では${CN(c)}に${TYPE_LABEL[m.missed.type]}の勝ち筋がありました。`;
+        btns = `<button class="btn small" data-rv="lose" data-j="${j}">負け筋を見る</button>` + (m.alt >= 0 ? `<button class="btn small" data-rv="alt" data-j="${j}">防ぐ手を見る</button>` : '');
+        if (m.missed) btns += `<button class="btn small" data-rv="missline" data-j="${j}">勝ち筋を見る</button>`;
+      } else if (m.k === 'miss') {
+        pill = '<span class="pill warn">勝ち逃し</span>';
+        txt = `ここで${tl}（${m.line.length}手）の勝ち筋がありました。`;
+        btns = `<button class="btn small" data-rv="win" data-j="${j}">勝ち筋を見る</button>`;
+      } else {
+        pill = '<span class="pill mute">受けきれず</span>';
+        txt = `この時点で、どこに打っても${CN(3 - c)}の勝ち筋が残る形でした。原因はもっと前の手にあります。`;
+        btns = `<button class="btn small" data-rv="lose" data-j="${j}">負け筋を見る</button>`;
+      }
+      items.push(`<div class="moment"><div class="mh">${pill}<span>${j + 1}手目</span><span class="dot ${c === BLACK ? 'b' : 'w'}"></span><span class="co">${nm(ms[j])}</span><span class="who">${who}</span></div><p>${txt}</p><div class="btn-row">${btns}</div></div>`);
+    });
+    const sum = `<p class="sub">あなた（${CN(you)}）：敗着 <b>${count(you, 'blunder')}</b>・勝ち逃し <b>${count(you, 'miss')}</b>　／　AI（${CN(ai)}）：敗着 <b>${count(ai, 'blunder')}</b>・勝ち逃し <b>${count(ai, 'miss')}</b></p>`;
+    box.innerHTML = sum + (items.length ? `<div class="moments">${items.join('')}</div>` : '<p class="empty">読める範囲では、勝敗を分ける大きな失着は見つかりませんでした。</p>');
+  }
+  function onReviewAction(kind, j) {
+    if (!review || !review.marks) return;
+    const m = review.marks[j], c = (j & 1) ? WHITE : BLACK;
+    if (tab === 'puzzle') switchTab('review');
+    if (kind === 'lose') { setView(j + 1); showLine(m.line, 3 - c, 'lose', `負け筋：${j + 1}手目のあと`); }
+    else if (kind === 'win') { setView(j); showLine(m.line, c, 'win', `勝ち筋：${j + 1}手目で`); }
+    else if (kind === 'missline') { setView(j); showLine(m.missed.line, c, 'win', `勝ち筋：${j + 1}手目で`); }
+    else if (kind === 'alt') { setView(j); line = null; hints = [{ move: m.alt, score: 0 }]; renderAll(); revealBoard(); toast(`${j + 1}手目は ${nm(m.alt)} が有力でした`); }
+  }
+  function renderKifu() {
+    const box = $('#kifu');
+    const ms = game.moves, marks = review && review.marks && review.key === game.rule + ':' + ms.join(',') ? review.marks : null;
+    if (!ms.length) { box.innerHTML = '<p class="empty">まだ着手がありません。</p>'; return; }
+    box.innerHTML = ms.map((q, j) => {
+      const m = marks && marks[j];
+      const cls = m && ['blunder', 'miss', 'lost'].includes(m.k) ? ' m-' + m.k : '';
+      const mk = m ? ({ blunder: '✗', miss: '?', lost: '·', five: '◎', keep: '' }[m.k] || '') : '';
+      return `<button data-v="${j + 1}" class="${view === j + 1 && !isPuzzle() ? 'cur' : ''}${cls}"><span class="kn">${j + 1}</span><span class="dot ${(j & 1) ? 'w' : 'b'}"></span>${nm(q)}<span class="mk">${mk}</span></button>`;
+    }).join('');
+    const ta = $('#kifu-text'), k = game.rule + ':' + ms.join(',');
+    if (ta.dataset.key !== k && document.activeElement !== ta) { ta.value = ms.map(nm).join(' '); ta.dataset.key = k; }
+  }
+  function loadKifu() {
+    const txt = $('#kifu-text').value.trim();
+    const parts = txt.split(/[\s,、]+/).filter(Boolean).map(s => s.replace(/^\d+[.:]/, ''));
+    const moves = [], bd = new E.Board(settings.rule);
+    for (let i = 0; i < parts.length; i++) {
+      const q = E.parseMove(parts[i]);
+      if (q < 0) { $('#io-msg').textContent = `「${parts[i]}」は座標として読めません（a1〜o15）。`; return; }
+      if (bd.b[q] !== 0) { $('#io-msg').textContent = `${i + 1}手目 ${parts[i]} はすでに石がある点です。`; return; }
+      const c = (i & 1) ? WHITE : BLACK;
+      if (!bd.legal(q, c)) { $('#io-msg').textContent = `${i + 1}手目 ${parts[i]} は連珠では黒の禁じ手です。`; return; }
+      bd.place(q, c); moves.push(q);
+      if (bd.fiveLine(q) && i < parts.length - 1) { $('#io-msg').textContent = `${i + 1}手目で五ができているため、以降は読み込みません。`; break; }
+    }
+    if (!moves.length) { $('#io-msg').textContent = '棋譜が空です。'; return; }
+    cancelAI();
+    const done = !!bd.fiveLine(moves[moves.length - 1]);
+    const human = done ? settings.human : turnOf(moves);
+    game = { rule: settings.rule, human, level: settings.level, params: Object.assign({}, settings.params), moves: [], start: 0, opening: '', result: null };
+    branchHere(moves, true);
+    $('#io-msg').textContent = `${moves.length}手を読み込みました。` + (done ? '' : `続きはあなたが${CN(human)}を持って打てます。`);
+  }
+
+  /* ===== 詰め問題 ===== */
+  async function newPuzzle() {
+    if (puzzle.busy) return;
+    puzzle.busy = true; puzzle.msg = ''; line = null; hints = null;
+    renderPuzzle();
+    const len = puzzle.len;
+    try {
+      const p = await rvC.call({ type: 'puzzle', rule: settings.rule, kind: puzzle.kind, minLen: len, maxLen: len >= 5 ? 9 : len, time: 7000 });
+      puzzle.busy = false;
+      if (!p) { puzzle.msg = '条件に合う問題を作れませんでした。もう一度お試しください。'; renderPuzzle(); return; }
+      Object.assign(puzzle, { p, moves: p.moves.slice(), state: 'playing', sol: p.line.slice(), peeked: false, counted: false, msg: '' });
+    } catch (e) { puzzle.busy = false; puzzle.msg = '問題の作成を中断しました。'; }
+    MBkey = ''; renderAll(); if (puzzle.p) revealBoard();
+  }
+  async function puzzleClick(q) {
+    const P = puzzle;
+    if (P.busy || P.state !== 'playing') return;
+    const bd = mirror(), c = P.p.toMove;
+    if (turnOf(P.moves) !== c) return;
+    if (bd.b[q] !== 0) return;
+    if (!bd.legal(q, c)) { toast(`禁じ手（${E.FNAME[bd.forbidden(q)]}）です`); return; }
+    if (!P.counted) { P.counted = true; P.stats.tried++; store.set('pzStats', P.stats); }
+    P.moves.push(q); hints = null; line = null;
+    const five = E.Board.from(P.p.rule, P.moves).fiveLine(q);
+    if (five) { solvePuzzle(); return; }
+    P.busy = true; renderAll();
+    try {
+      const r = await rvC.call({ type: 'puzzleMove', rule: P.p.rule, moves: P.moves.slice(), attacker: c, kind: P.p.kind, maxLen: 9 });
+      P.busy = false;
+      if (r.solved) { solvePuzzle(); return; }
+      if (r.ok) {
+        if (r.reply < 0) { solvePuzzle(`${CN(3 - c)}は禁じ手の点でしか止められません。`); return; }
+        P.moves.push(r.reply);
+        P.sol = r.line ? r.line.slice() : null;
+        P.msg = '';
+      } else {
+        if (r.reply >= 0 && E.Board.from(P.p.rule, P.moves).b[r.reply] === 0) P.moves.push(r.reply);
+        P.state = 'failed';
+        P.msg = r.why === 'notFour' ? '四になっていません。四追いの問題では、毎手「四」を打って相手に止めさせます。'
+          : r.why === 'noFollow' ? 'この四は止められ、そのあと四が続きません。'
+            : r.why === 'notThreat' ? 'この手は脅威になっていないため、相手に好きな手を打たれます。'
+              : '相手にうまく受けられ、攻めが途切れました。';
+      }
+    } catch (e) { P.busy = false; }
+    renderAll();
+  }
+  function solvePuzzle(note) {
+    const P = puzzle;
+    P.state = 'solved';
+    if (!P.peeked) { P.stats.solved++; store.set('pzStats', P.stats); }
+    P.msg = (note ? note + ' ' : '') + (P.peeked ? '五ができました（ヒントか答えを見たため、成績には数えません）。' : '正解です。五ができました。');
+    renderAll();
+  }
+  function renderPuzzle() {
+    $('#pz-rule').textContent = settings.rule === RENJU ? '連珠' : '自由ルール';
+    $$('#pz-kind button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === puzzle.kind)));
+    $$('#pz-len button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === puzzle.len)));
+    $('#btn-pz-new').disabled = puzzle.busy;
+    $('#btn-pz-new').textContent = puzzle.p ? '次の問題を作る' : '問題を作る';
+    const box = $('#pz-play'), P = puzzle;
+    const stats = `<p class="stats">成績：正解 ${P.stats.solved} ／ 挑戦 ${P.stats.tried}</p>`;
+    if (P.busy && !P.p) { box.innerHTML = '<div class="loading"><span class="spinner"></span>実戦の形から問題を探しています…</div>' + stats; return; }
+    if (!P.p) { box.innerHTML = `<p class="empty">${esc(P.msg || '「問題を作る」を押すと、盤に問題が表示されます。')}</p>` + stats; return; }
+    const c = P.p.toMove, plies = P.p.len * 2 - 1;
+    const kindTxt = P.p.kind === 'vcf' ? '四追い' : '三・四追い';
+    let msgCls = '', msg = P.msg;
+    if (P.state === 'solved') msgCls = 'ok';
+    else if (P.state === 'failed') msgCls = 'ng';
+    else if (!msg) {
+      const played = Math.ceil((P.moves.length - P.p.moves.length) / 2), rem = P.p.len - played;
+      msg = played ? `よい調子です。続けて${CN(c)}を打ってください` + (rem > 0 ? `（攻めはあと${rem}手の予定）。` : '。') : `${CN(c)}の番です。${kindTxt}で${plies}手以内に五を作ってください。`;
+    }
+    if (P.busy) msg = '相手が受けを考えています…';
+    box.innerHTML = `
+      <div class="pz-head"><span class="dot ${c === BLACK ? 'b' : 'w'}" style="width:16px;height:16px"></span><h3>${CN(c)}番・${plies}手で勝ち</h3><span class="pill mute">${kindTxt}</span><span class="pill mute">${P.p.rule === RENJU ? '連珠' : '自由'}</span></div>
+      <div class="pz-msg ${msgCls}">${esc(msg)}</div>
+      <div class="btn-row">
+        <button class="btn" id="pz-hint" ${P.state !== 'playing' || !P.sol || P.busy ? 'disabled' : ''}>ヒント</button>
+        <button class="btn" id="pz-answer" ${!P.sol && P.state === 'playing' ? 'disabled' : ''}>答えを見る</button>
+        <button class="btn" id="pz-reset">最初から</button>
+      </div>` + stats;
+  }
+
+  /* ===== 盤の描画 ===== */
+  const cv = $('#board'), ctx = cv.getContext('2d');
+  let geo = { size: 0, m: 0, cell: 0, dpr: 1 }, wood = null, sprites = null;
+  const MONO = '"JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
+  let BC = {};
+  function readColors() {
+    const cs = getComputedStyle(document.documentElement), g = k => cs.getPropertyValue(k).trim();
+    BC = { board: g('--board'), board2: g('--board-2'), line: g('--board-line'), label: g('--board-label'), win: g('--win'), lose: g('--lose'), accent: g('--accent') };
+  }
+  function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function makeWood(size, dpr) {
+    const c = document.createElement('canvas');
+    c.width = c.height = Math.max(1, Math.round(size * dpr));
+    const g = c.getContext('2d');
+    g.scale(dpr, dpr);
+    const grd = g.createLinearGradient(0, 0, size * .3, size);
+    grd.addColorStop(0, BC.board); grd.addColorStop(1, BC.board2);
+    g.fillStyle = grd; g.fillRect(0, 0, size, size);
+    const r = rng(11);
+    for (let i = 0; i < 70; i++) {
+      const y0 = r() * size * 1.1 - size * .05, amp = 1.5 + r() * 5, f = .003 + r() * .008, ph = r() * 6.3;
+      g.beginPath();
+      for (let x = -4; x <= size + 4; x += 5) { const y = y0 + Math.sin(x * f + ph) * amp + Math.sin(x * f * 3.3 + ph * 2) * amp * .3; if (x < 0) g.moveTo(x, y); else g.lineTo(x, y); }
+      g.strokeStyle = `rgba(95,58,14,${(.025 + r() * .06).toFixed(3)})`;
+      g.lineWidth = .5 + r() * 1.8; g.stroke();
+    }
+    const v = g.createRadialGradient(size / 2, size / 2, size * .3, size / 2, size / 2, size * .75);
+    v.addColorStop(0, 'rgba(255,240,210,0.06)'); v.addColorStop(1, 'rgba(60,30,0,0.12)');
+    g.fillStyle = v; g.fillRect(0, 0, size, size);
+    return c;
+  }
+  function makeStone(color, r, dpr) {
+    const pad = Math.ceil(r * .35), s = Math.ceil((r * 2 + pad * 2) * dpr);
+    const c = document.createElement('canvas'); c.width = c.height = s;
+    const g = c.getContext('2d'); g.scale(dpr, dpr);
+    const cx = r + pad, cy = r + pad;
+    g.save(); g.shadowColor = 'rgba(30,15,0,0.45)'; g.shadowBlur = r * .28; g.shadowOffsetX = r * .07 * dpr; g.shadowOffsetY = r * .14 * dpr;
+    g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fillStyle = color === BLACK ? '#111' : '#ddd'; g.fill(); g.restore();
+    const grd = g.createRadialGradient(cx - r * .38, cy - r * .42, r * .08, cx, cy, r * 1.02);
+    if (color === BLACK) { grd.addColorStop(0, '#6a6d70'); grd.addColorStop(.32, '#2a2c2e'); grd.addColorStop(1, '#070808'); }
+    else { grd.addColorStop(0, '#ffffff'); grd.addColorStop(.55, '#f2f1eb'); grd.addColorStop(1, '#c3c0b5'); }
+    g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fillStyle = grd; g.fill();
+    if (color === WHITE) { g.lineWidth = Math.max(.6, r * .04); g.strokeStyle = 'rgba(80,70,50,.35)'; g.stroke(); }
+    return { c, half: r + pad, size: (r * 2 + pad * 2) };
+  }
+  function resize() {
+    const wrap = cv.parentElement, size = Math.floor(wrap.getBoundingClientRect().width);
+    if (!size) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    if (size === geo.size && dpr === geo.dpr && wood) { draw(); return; }
+    cv.width = Math.round(size * dpr); cv.height = Math.round(size * dpr);
+    const m = size * .066, cell = (size - 2 * m) / 14;
+    geo = { size, m, cell, dpr };
+    readColors();
+    wood = makeWood(size, dpr);
+    sprites = { [BLACK]: makeStone(BLACK, cell * .47, dpr), [WHITE]: makeStone(WHITE, cell * .47, dpr) };
+    draw();
+  }
+  function px(q) { return [geo.m + toX(q) * geo.cell, geo.m + toY(q) * geo.cell]; }
+  function stone(q, color, alpha) {
+    const s = sprites[color], [x, y] = px(q);
+    if (alpha != null) ctx.globalAlpha = alpha;
+    ctx.drawImage(s.c, x - s.half, y - s.half, s.size, s.size);
+    ctx.globalAlpha = 1;
+  }
+  function label(q, text, color, scale = 1) {
+    const [x, y] = px(q), cell = geo.cell;
+    const fs = (String(text).length >= 3 ? cell * .3 : cell * .38) * scale;
+    ctx.font = `700 ${fs}px ${MONO}`; ctx.fillStyle = color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(String(text), x, y + fs * .04);
+  }
+  function ring(q, color, w, rr = .5, dash) {
+    const [x, y] = px(q);
+    ctx.beginPath(); ctx.arc(x, y, geo.cell * rr, 0, Math.PI * 2);
+    ctx.lineWidth = w; ctx.strokeStyle = color;
+    if (dash) ctx.setLineDash(dash);
+    ctx.stroke(); ctx.setLineDash([]);
+  }
+  function cross(q, color, s = .17, w = 2) {
+    const [x, y] = px(q), d = geo.cell * s;
+    ctx.beginPath(); ctx.moveTo(x - d, y - d); ctx.lineTo(x + d, y + d); ctx.moveTo(x + d, y - d); ctx.lineTo(x - d, y + d);
+    ctx.lineWidth = w; ctx.strokeStyle = color; ctx.lineCap = 'round'; ctx.stroke(); ctx.lineCap = 'butt';
+  }
+  function draw() {
+    if (!geo.size || !wood) return;
+    const { size, m, cell, dpr } = geo;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, size, size);
+    ctx.drawImage(wood, 0, 0, size, size);
+    // 線
+    ctx.strokeStyle = BC.line; ctx.globalAlpha = .85; ctx.lineWidth = Math.max(.8, cell * .028);
+    ctx.beginPath();
+    for (let k = 0; k < 15; k++) { const p = m + k * cell; ctx.moveTo(m, p); ctx.lineTo(m + 14 * cell, p); ctx.moveTo(p, m); ctx.lineTo(p, m + 14 * cell); }
+    ctx.stroke();
+    ctx.lineWidth = Math.max(1.4, cell * .055); ctx.strokeRect(m, m, 14 * cell, 14 * cell);
+    ctx.globalAlpha = 1; ctx.fillStyle = BC.line;
+    for (const [x, y] of [[3, 3], [11, 3], [3, 11], [11, 11], [7, 7]]) { ctx.beginPath(); ctx.arc(m + x * cell, m + y * cell, Math.max(2, cell * .085), 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = BC.label; ctx.font = `600 ${Math.round(m * .34)}px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let x = 0; x < 15; x++) ctx.fillText('ABCDEFGHIJKLMNO'[x], m + x * cell, size - m * .42);
+    for (let y = 0; y < 15; y++) ctx.fillText(String(15 - y), m * .42, m + y * cell);
+
+    const ms = curMoves(), bd = mirror();
+    const numFrom = isPuzzle() ? puzzle.p.moves.length : 0;
+    const showLineNow = lineValid();
+    // 石
+    for (let i = 0; i < ms.length; i++) stone(ms[i], (i & 1) ? WHITE : BLACK);
+    if (prefs.numbers && !showLineNow) {
+      for (let i = numFrom; i < ms.length; i++) {
+        const c = (i & 1) ? WHITE : BLACK, last = i === ms.length - 1 && !showLineNow;
+        label(ms[i], i - numFrom + 1, last ? '#e0463a' : (c === BLACK ? '#f2f0e8' : '#1d1d1d'));
+      }
+    }
+    if (ms.length) {
+      const q = ms[ms.length - 1];
+      if (!prefs.numbers || ms.length - 1 < numFrom || showLineNow) { const [x, y] = px(q); ctx.fillStyle = '#e0463a'; ctx.fillRect(x - cell * .09, y - cell * .09, cell * .18, cell * .18); }
+    }
+    // 五の線
+    if (!isPuzzle() && game.result && game.result.cells && view === game.moves.length) {
+      const cs = game.result.cells, [x1, y1] = px(cs[0]), [x2, y2] = px(cs[cs.length - 1]);
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+      ctx.lineWidth = cell * .16; ctx.lineCap = 'round'; ctx.strokeStyle = game.result.winner === game.human ? BC.win : BC.lose; ctx.globalAlpha = .75; ctx.stroke(); ctx.globalAlpha = 1; ctx.lineCap = 'butt';
+    }
+    // 禁じ手
+    const toMove = turnOf(ms);
+    if (curRule() === RENJU && toMove === BLACK && prefs.forbidden && !showLineNow && !(game.result && live())) {
+      for (const q of E.REAL) if (bd.b[q] === 0 && bd.nb[q] > 0 && bd.forbidden(q)) cross(q, '#c0392b', .16, Math.max(1.6, cell * .07));
+    }
+    // 候補手
+    if (hints && !showLineNow) hints.forEach((h, i) => {
+      if (h.move < 0 || bd.b[h.move] !== 0) return;
+      const [x, y] = px(h.move);
+      ctx.beginPath(); ctx.arc(x, y, cell * .34, 0, Math.PI * 2); ctx.fillStyle = i === 0 ? BC.accent : 'rgba(42,74,123,.55)'; ctx.globalAlpha = i === 0 ? .9 : .75; ctx.fill(); ctx.globalAlpha = 1;
+      label(h.move, i + 1, '#ffffff', .9);
+    });
+    // 手順の重ね表示
+    if (showLineNow) {
+      const kc = line.kind === 'win' ? BC.win : BC.lose;
+      let col = line.first;
+      for (let j = 0; j < line.step; j++) {
+        const q = line.seq[j];
+        if (q >= 0) {
+          stone(q, col, .93);
+          ring(q, kc, j === line.step - 1 ? Math.max(2.5, cell * .1) : Math.max(1.5, cell * .05), .5);
+          label(q, j + 1, col === BLACK ? '#ffffff' : '#111111');
+        }
+        col = 3 - col;
+      }
+      if (line.step < line.seq.length && line.seq[line.step] >= 0) ring(line.seq[line.step], kc, 1.5, .3, [3, 3]);
+    }
+    // ホバー
+    if (hover >= 0 && bd.b[hover] === 0 && !showLineNow && canClickBoard()) {
+      const c = turnOf(ms);
+      if (curRule() === RENJU && c === BLACK && bd.forbidden(hover)) cross(hover, '#c0392b', .24, Math.max(2, cell * .09));
+      else stone(hover, c, .42);
+    }
+  }
+  function canClickBoard() {
+    if (isPuzzle()) return puzzle.state === 'playing' && !puzzle.busy && turnOf(puzzle.moves) === puzzle.p.toMove;
+    return humanTurn();
+  }
+  function cellAt(ev) {
+    const r = cv.getBoundingClientRect();
+    const x = (ev.clientX - r.left - geo.m) / geo.cell, y = (ev.clientY - r.top - geo.m) / geo.cell;
+    const ix = Math.round(x), iy = Math.round(y);
+    if (ix < 0 || iy < 0 || ix > 14 || iy > 14) return -1;
+    if (Math.hypot(x - ix, y - iy) > .55) return -1;
+    return toIdx(ix, iy);
+  }
+  cv.addEventListener('pointermove', ev => {
+    if (ev.pointerType === 'touch') return;
+    const q = cellAt(ev);
+    if (q !== hover) { hover = q; draw(); hoverInfo(); }
+  });
+  cv.addEventListener('pointerleave', () => { if (hover >= 0) { hover = -1; draw(); hoverInfo(); } });
+  cv.addEventListener('click', ev => {
+    const q = cellAt(ev);
+    if (q < 0) return;
+    onBoard(q);
+  });
+  function hoverInfo() {
+    const el = $('#status .sub');
+    if (!el) return;
+    if (hover >= 0) {
+      const bd = mirror(), c = turnOf(curMoves());
+      let t = nm(hover).toUpperCase();
+      if (bd.b[hover] === 0 && curRule() === RENJU && c === BLACK) { const f = bd.forbidden(hover); if (f) t += ` ・ 禁じ手（${E.FNAME[f]}）`; }
+      el.textContent = t;
+    } else el.textContent = statusSub();
+  }
+  function onBoard(q) {
+    if (lineValid()) { closeLine(); toast('手順の表示を閉じました'); return; }
+    if (isPuzzle()) { puzzleClick(q); return; }
+    if (view !== game.moves.length) { toast('過去の局面を表示中です。「ここから打ち直す」で分岐できます'); return; }
+    if (game.result) { toast('対局は終わっています。新しい対局を始めてください'); return; }
+    if (thinking) { toast('AIが考えています'); return; }
+    if (turnOf(game.moves) !== game.human) return;
+    const bd = mirror();
+    if (bd.b[q] !== 0) return;
+    if (!bd.legal(q, game.human)) { toast(`そこは禁じ手（${E.FNAME[bd.forbidden(q)]}）です。連珠では黒は打てません`); return; }
+    playMove(q);
+  }
+
+  /* ===== 画面の更新 ===== */
+  function statusSub() {
+    if (isPuzzle()) return `${puzzle.moves.length}石`;
+    return `${game.rule === RENJU ? '連珠' : '自由ルール'} ・ AI ${LEVEL_NAMES[game.level]}`;
+  }
+  function renderStatus() {
+    const el = $('#status');
+    let msg = '', cls = '', turn = '';
+    if (isPuzzle()) {
+      const c = turnOf(puzzle.moves);
+      turn = c === BLACK ? 'b' : 'w';
+      if (puzzle.state === 'solved') { msg = '正解！'; cls = 'is-win'; }
+      else if (puzzle.state === 'failed') { msg = '失敗。もう一度考えてみましょう'; cls = 'is-lose'; }
+      else msg = puzzle.busy ? '受けを考えています' : `詰め問題：${CN(puzzle.p.toMove)}の番`;
+    } else if (view !== game.moves.length) {
+      const c = turnOf(game.moves.slice(0, view)); turn = c === BLACK ? 'b' : 'w';
+      msg = `${view}手目の局面を表示中（全${game.moves.length}手）`;
+    } else if (game.result) {
+      const r = game.result;
+      if (r.winner === 0) msg = '引き分け';
+      else if (r.reason === 'resign') { msg = `投了しました（${CN(r.winner)}の勝ち）`; cls = 'is-lose'; }
+      else if (r.winner === game.human) { msg = `あなたの勝ち（${CN(r.winner)}の五連）`; cls = 'is-win'; }
+      else { msg = `AIの勝ち（${CN(r.winner)}の五連）`; cls = 'is-lose'; }
+      turn = r.winner === WHITE ? 'w' : 'b';
+    } else {
+      const c = turnOf(game.moves); turn = c === BLACK ? 'b' : 'w';
+      if (thinking) msg = `<span class="dots">AI（${CN(c)}）が${game.params && (game.params.solver || game.params.safety >= 3) ? '解析しています' : '考えています'}</span>`;
+      else msg = c === game.human ? `あなたの番です（${CN(c)}）` : `AI（${CN(c)}）の番`;
+    }
+    el.className = 'status ' + cls;
+    el.innerHTML = `<span class="turn ${turn}"></span><span class="msg">${msg}</span><span class="sub">${esc(statusSub())}</span>`;
+    cv.classList.toggle('wait', thinking);
+  }
+  function renderNav() {
+    const nb = $('#navbar');
+    nb.hidden = isPuzzle() || lineValid();
+    if (nb.hidden) return;
+    const len = game.moves.length;
+    $('#nv-pos').innerHTML = `<b>${view}</b> / ${len}手`;
+    $('#nv-first').disabled = $('#nv-prev').disabled = view === 0;
+    $('#nv-next').disabled = $('#nv-last').disabled = view === len;
+    $('#nv-branch').hidden = view === len;
+  }
+  function renderLinebar() {
+    const lb = $('#linebar');
+    const ok = lineValid();
+    lb.hidden = !ok;
+    if (!ok) return;
+    lb.className = 'bar linebar k-' + line.kind;
+    $('#lb-title').textContent = line.title || (line.kind === 'win' ? '勝ち筋' : '負け筋');
+    $('#lb-pos').innerHTML = `<b>${line.step}</b> / ${line.seq.length}`;
+    $('#lb-first').disabled = $('#lb-prev').disabled = line.step === 0;
+    $('#lb-next').disabled = $('#lb-last').disabled = line.step === line.seq.length;
+    const j = line.step - 1;
+    let note = '';
+    if (j < 0) note = '<span class="sub">▶ で一手ずつ進めます</span>';
+    else {
+      const q = line.seq[j], col = (j & 1) ? 3 - line.first : line.first;
+      const n = line.notes[j];
+      note = `<span class="dot ${col === BLACK ? 'b' : 'w'}"></span><b>${j + 1}. ${CN(col)} ${q >= 0 ? nm(q) : '—'}</b><span>${esc(n.tags.join('・'))}</span>`;
+      if (j === line.seq.length - 1) note += `<span class="sub">— ${CN(col)}の勝ち</span>`;
+    }
+    $('#lb-note').innerHTML = note;
+    const canBranch = !isPuzzle() && turnOf(line.base) === line.first && !line.seq.slice(0, line.step).some(q => q < 0) && line.step > 0;
+    $('#lb-actions').hidden = !canBranch;
+  }
+  function renderWarns() {
+    const box = $('#warns');
+    if (!warn || isPuzzle() || !live()) { box.innerHTML = ''; return; }
+    if (warn.loading) { box.innerHTML = ''; return; }
+    const out = [];
+    if (warn.theirs) {
+      const t = warn.theirs, n = t.line.length;
+      const txt = t.type === 'vc2' ? `相手が <b>${nm(t.line[0])}</b> に打つと受けきれなくなります（仕掛け）。先に防ぎましょう。` : `相手に${TYPE_LABEL[t.type]}（${n}手）の狙いがあります。受けないと負けます。`;
+      out.push(`<div class="warn k-lose"><span class="wtxt"><b>負け筋あり</b>：${txt}</span><button class="btn small" data-warn="theirs">見る</button></div>`);
+    }
+    if (warn.mine) {
+      const t = warn.mine, n = t.line.length;
+      out.push(`<div class="warn k-win"><span class="wtxt"><b>勝ち筋あり</b>：あなたに${TYPE_LABEL[t.type]}（${n}手）の勝ちがあります。</span><button class="btn small" data-warn="mine">見る</button></div>`);
+    }
+    if (!warn.deep) out.push('<div class="warn k-info"><span class="spinner" style="width:14px;height:14px"></span><span class="wtxt">勝ち筋・負け筋をさらに深く確かめています…</span></div>');
+    box.innerHTML = out.join('');
+  }
+  function renderPlay() {
+    $$('#set-rule button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === settings.rule)));
+    $$('#set-human button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === settings.human)));
+    $$('#set-level button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === settings.level)));
+    $('#level-desc').textContent = LEVEL_DESC[settings.level];
+    const pp = settings.params;
+    let ti = TIMES.findIndex(t => t >= pp.time - 1e-9); if (ti < 0) ti = TIMES.length - 1;
+    const setR = (id, v, txt) => { const el = $('#' + id); if (+el.value !== v) el.value = v; $('#' + id + '-v').textContent = txt; };
+    setR('tn-time', ti, fmtSec(pp.time));
+    setR('tn-depth', pp.depth, pp.depth + '手');
+    setR('tn-vcf', pp.vcf, pp.vcf ? pp.vcf + '手まで' : '読まない');
+    setR('tn-vct', pp.vct, pp.vct ? pp.vct + '手まで' : '読まない');
+    setR('tn-miss', pp.miss, pp.miss ? (pp.miss >= 6 ? `${pp.miss}（気まぐれ）` : String(pp.miss)) : 'しない');
+    $$('#tn-safety button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === Math.min(3, pp.safety | 0))));
+    $("#tune-state").textContent = `（${LEVEL_NAMES[settings.level]} ・ ${fmtSec(pp.time)} ・ 確認：${SAFETY_NAMES[Math.min(3, pp.safety | 0)]}）`;
+    const sel = $('#set-opening');
+    if (sel.value !== settings.opening) sel.value = settings.opening;
+    $('#btn-undo').disabled = game.moves.length <= game.start;
+    $('#btn-hint').disabled = !humanTurn();
+    $('#btn-resign').disabled = !!game.result || game.moves.length === 0;
+    $('#btn-resign').textContent = resignArm ? '本当に投了する' : '投了';
+    $('#pref-numbers').checked = prefs.numbers;
+    $('#pref-forbidden').checked = prefs.forbidden;
+    $('#pref-warn').checked = prefs.warn;
+    const info = $('#ai-info');
+    if (lastAI && lastAI.move >= 0) {
+      const r = lastAI, why = { vcf: '四追いを発見', vct: '三・四追いを発見', vc2: '仕掛けを発見', five: '五', block: '四を止める', opening: '序盤の定型', casual: '直感' }[r.reason];
+      const ev = ['vcf', 'vct', 'vc2'].includes(r.reason) ? `${CN(r.color)}の必勝` : (r.depth ? evalText(r.score, r.color) : '—');
+      let proof = '';
+      if (r.proof === 'win') proof = `<br><span class="proof">証明済み</span>この手から${CN(r.color)}の必勝（${TYPE_LABEL[r.reason] || ''}）`;
+      else if (r.proof === 'loss') proof = `<br><span class="proof">証明済み</span>どの候補も相手の必勝を避けられません`;
+      else if (r.checked) proof = `<br><span class="proof">解析</span>` + (r.excluded ? `相手の必勝が証明された候補 ${r.excluded} 手を除外しました` : `調べた候補では相手の必勝は見つかりませんでした`);
+      const stats = r.depth ? `読み ${r.depth}手 ・ ${(r.nodes || 0).toLocaleString()}局面 ・ ` : '';
+      info.innerHTML = `AIの直前の手 <b>${nm(r.move)}</b>　${why ? why + '　' : ''}${stats}${(r.ms / 1000).toFixed(1)}秒<br>AIの形勢判断：<b>${ev}</b>${proof}`;
+    } else info.innerHTML = `AI：${LEVEL_NAMES[game.level]}　${forceLocal ? '（このブラウザでは計算中に画面が止まることがあります）' : ''}`;
+  }
+  function renderChips() {
+    const g = game;
+    $('#chips').innerHTML = `<span class="chip offline">オフライン</span><span class="chip">ルール <b>${g.rule === RENJU ? '連珠' : '自由'}</b></span><span class="chip">あなた <b>${CN(g.human)}</b></span><span class="chip">AI <b>${LEVEL_NAMES[g.level]}</b></span>` + (g.opening ? `<span class="chip">珠型 <b>${esc(g.opening)}</b></span>` : '');
+  }
+  function renderAll() {
+    renderStatus(); renderNav(); renderLinebar(); renderWarns(); renderPlay(); renderChips();
+    if (tab === 'analyze') { renderAnalysis(); requestAnalysis(); }
+    if (tab === 'review') { renderReview(); renderKifu(); }
+    if (tab === 'puzzle') renderPuzzle();
+    renderResetButtons();
+    renderHome();
+    draw();
+  }
+  function switchTab(t) {
+    if (tab === t) return;
+    const wasPuzzle = isPuzzle();
+    tab = t;
+    $$('.tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
+    $$('.pane').forEach(p => { p.hidden = p.id !== 'pane-' + t; });
+    if (wasPuzzle !== isPuzzle()) { line = null; hints = null; stopAuto(); }
+    MBkey = '';
+    store.set('tab', t);
+    renderAll();
+  }
+  let toastTimer = 0;
+  function toast(msg) {
+    const el = $('#toast');
+    el.textContent = msg; el.classList.add('show');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+  }
+
+  /* ===== 解説の図 ===== */
+  function miniBoard(canvas, stones, marks, x0, y0, n, opt = {}) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const size = canvas.clientWidth || 120;
+    canvas.width = Math.round(size * dpr); canvas.height = Math.round(size * dpr);
+    const g = canvas.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const cell = size / n, off = cell / 2;
+    g.fillStyle = BC.board; g.fillRect(0, 0, size, size);
+    g.strokeStyle = BC.line; g.globalAlpha = .7; g.lineWidth = 1;
+    g.beginPath();
+    for (let k = 0; k < n; k++) { g.moveTo(off, off + k * cell); g.lineTo(size - off, off + k * cell); g.moveTo(off + k * cell, off); g.lineTo(off + k * cell, size - off); }
+    g.stroke(); g.globalAlpha = 1;
+    const P = q => [off + (toX(q) - x0) * cell, off + (toY(q) - y0) * cell];
+    if (opt.stars) {
+      g.fillStyle = BC.line;
+      for (const [sx, sy] of [[3, 3], [11, 3], [3, 11], [11, 11], [7, 7]]) { g.beginPath(); g.arc(off + (sx - x0) * cell, off + (sy - y0) * cell, Math.max(1.5, cell * .09), 0, Math.PI * 2); g.fill(); }
+    }
+    for (const [q, c, num] of stones) {
+      const [x, y] = P(q);
+      const grd = g.createRadialGradient(x - cell * .15, y - cell * .18, cell * .05, x, y, cell * .46);
+      if (c === BLACK) { grd.addColorStop(0, '#666'); grd.addColorStop(1, '#0b0b0b'); } else { grd.addColorStop(0, '#fff'); grd.addColorStop(1, '#c9c6bb'); }
+      g.beginPath(); g.arc(x, y, cell * .44, 0, Math.PI * 2); g.fillStyle = grd; g.fill();
+      if (num) { g.fillStyle = c === BLACK ? '#fff' : '#111'; g.font = `700 ${cell * .5}px ${MONO}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(num, x, y + 1); }
+    }
+    for (const q of marks) {
+      const [x, y] = P(q), d = cell * .22;
+      g.beginPath(); g.moveTo(x - d, y - d); g.lineTo(x + d, y + d); g.moveTo(x + d, y - d); g.lineTo(x - d, y + d);
+      g.strokeStyle = '#c0392b'; g.lineWidth = opt.thin ? 1.6 : 2.4; g.lineCap = 'round'; g.stroke();
+    }
+    if (opt.five && opt.five.length) {
+      const [x1, y1] = P(opt.five[0]), [x2, y2] = P(opt.five[opt.five.length - 1]);
+      g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.lineWidth = cell * .18; g.lineCap = 'round';
+      g.strokeStyle = opt.fiveColor || BC.win; g.globalAlpha = .75; g.stroke(); g.globalAlpha = 1;
+    }
+    if (opt.last >= 0) { const [x, y] = P(opt.last), d = cell * .11; g.fillStyle = '#e0463a'; g.fillRect(x - d, y - d, d * 2, d * 2); }
+  }
+  function buildHelp() {
+    const P = E.parseMove;
+    const ex = [
+      ['三三', ['g8', 'h8', 'i9', 'i10'], 'i8'],
+      ['四四', ['e8', 'f8', 'g8', 'h9', 'h10', 'h11'], 'h8'],
+      ['長連', ['f8', 'g8', 'i8', 'j8', 'k8'], 'h8'],
+    ];
+    const box = $('#diagrams');
+    box.innerHTML = ex.map(e => `<figure><canvas aria-label="${e[0]}の例"></canvas><figcaption>${e[0]}</figcaption></figure>`).join('');
+    $$('canvas', box).forEach((c, i) => miniBoard(c, ex[i][1].map(s => [P(s), BLACK]), [P(ex[i][2])], 3, 3, 9));
+    const ob = $('#openings');
+    ob.innerHTML = OPENINGS.map((o, i) => `<button data-op="${i}" title="${o[0]}（${o[1]}）"><canvas aria-hidden="true"></canvas><span>${o[0]}</span><small>${o[2] === 'D' ? '直接' : '間接'}</small></button>`).join('');
+    $$('canvas', ob).forEach((c, i) => { const ms = openingMoves(OPENINGS[i]); miniBoard(c, ms.map((q, k) => [q, k & 1 ? WHITE : BLACK, k + 1]), [], 5, 5, 5, { thin: true }); });
+  }
+  function buildOpeningSelect() {
+    const sel = $('#set-opening');
+    const opt = (o) => `<option value="${o[0]}">${o[0]}（${o[1]}）</option>`;
+    sel.innerHTML = '<option value="">天元から自由に打つ</option>' +
+      `<optgroup label="直接打ち（白2が黒1の真上）">${OPENINGS.filter(o => o[2] === 'D').map(opt).join('')}</optgroup>` +
+      `<optgroup label="間接打ち（白2が黒1の斜め）">${OPENINGS.filter(o => o[2] === 'I').map(opt).join('')}</optgroup>`;
+  }
+
+  /* ===== イベント ===== */
+  function bindSeg(id, fn) { $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.dataset.v != null) fn(b.dataset.v); }); }
+  function saveSettings() { store.set('settings', settings); }
+  bindSeg('#set-rule', v => { settings.rule = +v; saveSettings(); renderPlay(); renderPuzzle(); toast('「対局を始める」で新しいルールになります'); });
+  bindSeg('#set-human', v => { settings.human = +v; saveSettings(); renderPlay(); });
+  function applyStrength() {
+    saveSettings();
+    if (!game.result) { game.level = settings.level; game.params = Object.assign({}, settings.params); saveGame(); }
+    renderPlay(); renderChips(); renderStatus(); renderHome();
+  }
+  bindSeg('#set-level', v => { settings.level = +v; settings.params = presetParams(+v); applyStrength(); });
+  const TUNE = { time: 'tn-time', depth: 'tn-depth', vcf: 'tn-vcf', vct: 'tn-vct', miss: 'tn-miss' };
+  for (const [k, id] of Object.entries(TUNE)) {
+    $('#' + id).addEventListener('input', e => {
+      const v = +e.target.value;
+      settings.params[k] = k === 'time' ? TIMES[v] : v;
+      settings.level = 0; applyStrength();
+    });
+  }
+  bindSeg('#tn-safety', v => { settings.params.safety = +v; settings.params.solver = +v >= 3; settings.level = 0; applyStrength(); });
+  $('#set-opening').addEventListener('change', e => { settings.opening = e.target.value; saveSettings(); });
+  $('#btn-new').addEventListener('click', newGame);
+  document.addEventListener('click', e => { if (e.target.closest('[data-reset]')) onReset(); });
+  $('#btn-home').addEventListener('click', showHome);
+  $('#home-grid').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) openApp(b.dataset.go); });
+  $('#hero-actions').addEventListener('click', e => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const a = b.dataset.act;
+    if (a === 'continue') openApp('play');
+    else if (a === 'review') openApp('review');
+    else if (a === 'start') { openApp('play'); newGame(); }
+    else if (a === 'settings') { openApp('play'); $('#set-rule').scrollIntoView({ block: 'center' }); }
+  });
+  $('#btn-undo').addEventListener('click', undo);
+  $('#btn-hint').addEventListener('click', askHints);
+  $('#btn-resign').addEventListener('click', () => {
+    if (game.result) return;
+    if (!resignArm) { resignArm = setTimeout(() => { resignArm = 0; renderPlay(); }, 3000); renderPlay(); return; }
+    clearTimeout(resignArm); resignArm = 0;
+    cancelAI();
+    view = game.moves.length;
+    game.result = { winner: 3 - game.human, reason: 'resign' };
+    saveGame(); renderAll(); toast('投了しました。「振り返り」で敗因を調べられます');
+  });
+  for (const k of ['numbers', 'forbidden', 'warn']) {
+    $('#pref-' + k).addEventListener('change', e => {
+      prefs[k] = e.target.checked; store.set('prefs', prefs);
+      if (k === 'warn') { warn = null; checkWarn(); }
+      renderAll();
+    });
+  }
+  $('.tabs').addEventListener('click', e => { const b = e.target.closest('button[data-tab]'); if (b) switchTab(b.dataset.tab); });
+  $('#nv-first').addEventListener('click', () => setView(0));
+  $('#nv-prev').addEventListener('click', () => setView(view - 1));
+  $('#nv-next').addEventListener('click', () => setView(view + 1));
+  $('#nv-last').addEventListener('click', () => setView(game.moves.length));
+  $('#nv-branch').addEventListener('click', () => branchHere(game.moves.slice(0, view)));
+  $('#lb-first').addEventListener('click', () => { stopAuto(); lineStep(0); });
+  $('#lb-prev').addEventListener('click', () => { stopAuto(); lineStep(line.step - 1); });
+  $('#lb-next').addEventListener('click', () => { stopAuto(); lineStep(line.step + 1); });
+  $('#lb-last').addEventListener('click', () => { stopAuto(); lineStep(line.seq.length); });
+  $('#lb-auto').addEventListener('click', toggleAuto);
+  $('#lb-close').addEventListener('click', closeLine);
+  $('#lb-branch').addEventListener('click', () => {
+    if (!line) return;
+    const seq = line.seq.slice(0, line.step);
+    if (seq.some(q => q < 0)) return;
+    const moves = line.base.concat(seq);
+    if (turnOf(line.base) !== line.first) { toast('手抜きを仮定した手順なので、この局面からは対局できません'); return; }
+    branchHere(moves);
+  });
+  $('#warns').addEventListener('click', e => {
+    const b = e.target.closest('button[data-warn]');
+    if (!b || !warn) return;
+    const w = warn[b.dataset.warn];
+    if (!w) return;
+    if (b.dataset.warn === 'theirs') showLine(w.line, 3 - game.human, 'lose', '負け筋：相手の狙い');
+    else showLine(w.line, game.human, 'win', '勝ち筋');
+  });
+  $('#an-body').addEventListener('click', e => {
+    const pb = e.target.closest('button[data-play]');
+    const sb = e.target.closest('button[data-line]');
+    const id = pb ? pb.dataset.play : sb ? sb.dataset.line : null;
+    if (!id || !cardLines[id]) return;
+    const L = cardLines[id];
+    showLine(L.seq, L.first, L.kind, L.title);
+    if (sb) lineStep(+sb.dataset.step);
+    renderAnalysisSteps();
+  });
+  bindSeg('#an-persp', v => { analysis.persp = +v; requestAnalysis(); renderAnalysis(); });
+  $('#an-deep').addEventListener('change', e => { analysis.deep = e.target.checked; requestAnalysis(); });
+  $('#btn-review').addEventListener('click', runReview);
+  $('#rv-result').addEventListener('click', e => { const b = e.target.closest('button[data-rv]'); if (b) onReviewAction(b.dataset.rv, +b.dataset.j); });
+  $('#kifu').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) setView(+b.dataset.v); });
+  $('#btn-copy').addEventListener('click', () => {
+    const ta = $('#kifu-text'), txt = ta.value;
+    const done = () => { $('#io-msg').textContent = '棋譜をコピーしました。'; };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, () => { ta.focus(); ta.select(); $('#io-msg').textContent = '選択しました。手動でコピーしてください。'; });
+    else { ta.focus(); ta.select(); $('#io-msg').textContent = '選択しました。手動でコピーしてください。'; }
+  });
+  $('#btn-load').addEventListener('click', loadKifu);
+  bindSeg('#pz-kind', v => { puzzle.kind = v; store.set('pzKind', v); renderPuzzle(); });
+  bindSeg('#pz-len', v => { puzzle.len = +v; store.set('pzLen', +v); renderPuzzle(); });
+  $('#btn-pz-new').addEventListener('click', newPuzzle);
+  $('#pz-play').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b || !puzzle.p) return;
+    if (b.id === 'pz-hint' && puzzle.sol) {
+      const q = puzzle.sol[0]; puzzle.peeked = true;
+      hints = [{ move: q, score: 0 }]; line = null; renderAll(); toast(`ヒント：${nm(q)}`);
+    } else if (b.id === 'pz-answer') {
+      const P = puzzle;
+      puzzle.peeked = true;
+      if (P.state === 'playing' && P.sol) showLine(P.sol, P.p.toMove, 'win', '正解手順');
+      else {
+        P.moves = P.p.moves.slice(); P.state = 'playing'; P.sol = P.p.line.slice(); P.msg = '';
+        MBkey = ''; showLine(P.p.line, P.p.toMove, 'win', '正解手順');
+      }
+      renderPuzzle();
+    } else if (b.id === 'pz-reset') {
+      Object.assign(puzzle, { moves: puzzle.p.moves.slice(), state: 'playing', sol: puzzle.p.line.slice(), msg: '' });
+      line = null; hints = null; renderAll();
+    }
+  });
+  $('#openings').addEventListener('click', e => {
+    const b = e.target.closest('button[data-op]');
+    if (!b) return;
+    const o = OPENINGS[+b.dataset.op];
+    settings.opening = o[0]; settings.rule = RENJU; saveSettings();
+    switchTab('play'); newGame();
+  });
+  document.addEventListener('keydown', e => {
+    if (screen === 'home' || e.target.closest('input, textarea, select')) return;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') {
+      if (lineValid()) {
+        stopAuto();
+        const s = e.key === 'ArrowLeft' ? line.step - 1 : e.key === 'ArrowRight' ? line.step + 1 : e.key === 'Home' ? 0 : line.seq.length;
+        lineStep(s);
+      } else if (!isPuzzle()) {
+        const v = e.key === 'ArrowLeft' ? view - 1 : e.key === 'ArrowRight' ? view + 1 : e.key === 'Home' ? 0 : game.moves.length;
+        setView(v);
+      }
+      e.preventDefault();
+    } else if (e.key === 'Escape' && line) closeLine();
+  });
+  if (window.ResizeObserver) new ResizeObserver(() => resize()).observe(cv.parentElement);
+  else window.addEventListener('resize', resize);
+  const retheme = () => { readColors(); geo.size = 0; resize(); buildHelp(); };
+  if (window.matchMedia) { const mq = window.matchMedia('(prefers-color-scheme: dark)'); if (mq.addEventListener) mq.addEventListener('change', retheme); }
+  new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { draw(); buildHelp(); });
+
+  /* ===== 起動 ===== */
+  buildOpeningSelect();
+  readColors();
+  if (!loadGame()) {
+    game = { rule: settings.rule, human: settings.human, level: settings.level, params: Object.assign({}, settings.params), moves: [], start: 0, opening: '', result: null };
+    view = 0;
+  }
+  const savedTab = store.get('tab', 'play');
+  if (['play', 'analyze', 'review', 'help'].includes(savedTab)) switchTab(savedTab);
+  buildHelp();
+  resize();
+  renderAll();
+  showHome();
+  if (!game.result && turnOf(game.moves) !== game.human) maybeAI(); else checkWarn();
+})();
+
+</script>
+
+</html>

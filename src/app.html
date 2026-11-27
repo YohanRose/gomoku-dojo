@@ -1,0 +1,573 @@
+<title>五目並べ道場</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="オフラインで動く五目並べ・連珠の練習アプリ。ローカルAIとの対局、勝ち筋・負け筋の検討、振り返り、詰め問題。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@600;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+/* Layout: 盤が主役。広い画面では盤と「書見台」パネルを横並び、狭い画面では縦に積む */
+:root {
+  --bg: #e7eae6;
+  --surface: #f7f8f5;
+  --surface-2: #edf0eb;
+  --ink: #1c2320;
+  --muted: #59635e;
+  --rule: #cdd3ce;
+  --accent: #2a4a7b;
+  --accent-ink: #ffffff;
+  --accent-soft: #dde5f1;
+  --win: #1f7046;
+  --win-soft: #dbeee2;
+  --lose: #ab3131;
+  --lose-soft: #f5dfdc;
+  --warn: #8a5f00;
+  --warn-soft: #f5ead0;
+  --board: #ddb46d;
+  --board-2: #cc9c50;
+  --board-line: #3b2a14;
+  --board-label: #5b4222;
+  --shadow: 0 1px 2px rgba(20, 32, 26, .08), 0 10px 30px rgba(20, 32, 26, .08);
+  --font-display: "Shippori Mincho B1", "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", serif;
+  --font-body: "Zen Kaku Gothic New", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", "Noto Sans JP", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --r: 12px;
+  --dot-ring: rgba(0, 0, 0, .25);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111513; --surface: #191e1b; --surface-2: #1f2522; --ink: #e3e8e4; --muted: #9ba59f; --rule: #2d3631;
+    --accent: #93b3ea; --accent-ink: #0d1829; --accent-soft: #1e2a3c;
+    --win: #63c890; --win-soft: #16301f; --lose: #f08585; --lose-soft: #3a1c1c; --warn: #e6b752; --warn-soft: #33290f;
+    --board: #c99f5b; --board-2: #b38643; --board-line: #2a1c0b; --board-label: #4a3418;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 10px 30px rgba(0, 0, 0, .35);
+    --dot-ring: #9ba59f;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111513; --surface: #191e1b; --surface-2: #1f2522; --ink: #e3e8e4; --muted: #9ba59f; --rule: #2d3631;
+  --accent: #93b3ea; --accent-ink: #0d1829; --accent-soft: #1e2a3c;
+  --win: #63c890; --win-soft: #16301f; --lose: #f08585; --lose-soft: #3a1c1c; --warn: #e6b752; --warn-soft: #33290f;
+  --board: #c99f5b; --board-2: #b38643; --board-line: #2a1c0b; --board-label: #4a3418;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 10px 30px rgba(0, 0, 0, .35);
+  --dot-ring: #9ba59f;
+  color-scheme: dark;
+}
+[hidden] { display: none !important; }
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--ink);
+  font-family: var(--font-body); font-size: 15px; line-height: 1.6;
+  -webkit-text-size-adjust: 100%;
+}
+button, select, textarea, input { font: inherit; color: inherit; }
+svg { fill: currentColor; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.shell {
+  max-width: 1280px; margin: 0 auto;
+  padding-block: 10px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.top { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; padding-block: 6px 14px; }
+.brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.brand-mark { width: 38px; height: 38px; flex: none; }
+.brand h1 { font-family: var(--font-display); font-weight: 800; font-size: 1.55rem; line-height: 1.1; margin: 0; letter-spacing: .04em; }
+.brand p { margin: 2px 0 0; color: var(--muted); font-size: .8rem; letter-spacing: .02em; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { font-size: .78rem; padding: 3px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--rule); color: var(--muted); white-space: nowrap; }
+.chip b { color: var(--ink); font-weight: 700; }
+.chip.offline::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--win); margin-right: 6px; vertical-align: 1px; }
+
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(330px, 410px); gap: 20px; align-items: start; }
+@media (max-width: 920px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+
+.board-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.board-wrap {
+  position: relative; width: min(100%, max(320px, calc(100svh - 270px))); max-width: 100%;
+  aspect-ratio: 1 / 1; margin-inline: auto; border-radius: 10px;
+  box-shadow: 0 2px 3px rgba(40, 25, 5, .25), 0 18px 40px -12px rgba(40, 25, 5, .45);
+  touch-action: manipulation; user-select: none; -webkit-user-select: none;
+}
+.board-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 10px; cursor: pointer; display: block; }
+.board-wrap canvas.wait { cursor: progress; }
+.under { width: min(100%, max(320px, calc(100svh - 270px))); max-width: 100%; margin-inline: auto; display: flex; flex-direction: column; gap: 8px; }
+
+.status {
+  display: flex; align-items: center; gap: 10px; min-height: 46px;
+  padding: 8px 14px; border-radius: var(--r); background: var(--surface); border: 1px solid var(--rule);
+  width: min(100%, max(320px, calc(100svh - 270px))); max-width: 100%; margin-inline: auto;
+}
+.status .turn { width: 22px; height: 22px; border-radius: 50%; flex: none; box-shadow: inset 0 -2px 3px rgba(0,0,0,.25); }
+.turn.b { background: radial-gradient(circle at 35% 30%, #666, #111 70%); }
+.turn.w { background: radial-gradient(circle at 35% 30%, #fff, #d4d2ca 80%); border: 1px solid #b9b6ab; }
+.status .msg { font-weight: 700; font-size: 1rem; min-width: 0; }
+.status .sub { color: var(--muted); font-size: .82rem; margin-left: auto; text-align: right; }
+.status.is-win { background: var(--win-soft); border-color: transparent; }
+.status.is-win .msg { color: var(--win); }
+.status.is-lose { background: var(--lose-soft); border-color: transparent; }
+.status.is-lose .msg { color: var(--lose); }
+.dots::after { content: "…"; display: inline-block; animation: dots 1.2s steps(4) infinite; width: 1.2em; overflow: hidden; vertical-align: bottom; }
+@keyframes dots { 0% { width: 0; } 100% { width: 1.2em; } }
+
+.bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px; border-radius: var(--r); background: var(--surface); border: 1px solid var(--rule); }
+.bar .pos { font-family: var(--font-mono); font-size: .85rem; font-variant-numeric: tabular-nums; padding-inline: 8px; color: var(--muted); }
+.bar .pos b { color: var(--ink); }
+.bar .grow { flex: 1 1 auto; }
+.linebar { border-color: transparent; }
+.linebar.k-win { background: var(--win-soft); }
+.linebar.k-lose { background: var(--lose-soft); }
+.linebar .ltitle { font-weight: 700; font-size: .86rem; padding-inline: 6px; }
+.linebar.k-win .ltitle { color: var(--win); }
+.linebar.k-lose .ltitle { color: var(--lose); }
+.linebar .note { width: 100%; padding: 2px 8px 4px; font-size: .9rem; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+
+.icon-btn { width: 38px; height: 38px; padding: 0; display: inline-grid; place-items: center; border-radius: 9px; border: 1px solid var(--rule); background: var(--surface); cursor: pointer; color: var(--ink); }
+.icon-btn svg { width: 18px; height: 18px; }
+.icon-btn:hover:not(:disabled) { border-color: var(--muted); }
+.icon-btn:disabled { opacity: .35; cursor: default; }
+.btn {
+  appearance: none; border: 1px solid var(--rule); background: var(--surface); color: var(--ink);
+  padding: 8px 14px; border-radius: 9px; font-weight: 500; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; line-height: 1.3; text-align: center;
+}
+.btn:hover:not(:disabled) { border-color: var(--muted); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.btn.primary:hover:not(:disabled) { filter: brightness(1.08); border-color: var(--accent); }
+.btn.danger { color: var(--lose); }
+.btn.armed, .btn.armed:hover:not(:disabled) { border-color: var(--lose); color: var(--lose); background: var(--lose-soft); }
+.btn.small { padding: 5px 10px; font-size: .85rem; }
+.btn.wide { width: 100%; padding-block: 11px; }
+.btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn-row > .btn { flex: 1 1 auto; }
+
+.warns { display: flex; flex-direction: column; gap: 6px; }
+.warn { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: var(--r); font-size: .9rem; }
+.warn .wtxt { flex: 1 1 auto; min-width: 0; }
+.warn.k-lose { background: var(--lose-soft); color: var(--ink); }
+.warn.k-lose b { color: var(--lose); }
+.warn.k-win { background: var(--win-soft); }
+.warn.k-win b { color: var(--win); }
+.warn.k-info { background: var(--surface-2); color: var(--muted); }
+
+.panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 16px; box-shadow: var(--shadow); min-width: 0; }
+.tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; padding: 6px; border-bottom: 1px solid var(--rule); }
+.tabs button { border: 0; background: transparent; padding: 9px 2px; border-radius: 9px; cursor: pointer; color: var(--muted); font-weight: 500; font-size: .9rem; white-space: nowrap; }
+.tabs button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+.tabs button:hover { color: var(--ink); }
+.pane { padding: 4px 16px 16px; }
+.block { padding-block: 14px; display: flex; flex-direction: column; gap: 12px; }
+.block + .block { border-top: 1px solid var(--rule); }
+.block-title { font-family: var(--font-display); font-weight: 800; font-size: 1.12rem; margin: 0; letter-spacing: .03em; text-wrap: balance; }
+.sub { color: var(--muted); font-size: .85rem; margin: 0; }
+.field { display: grid; gap: 6px; }
+.label { font-size: .74rem; font-weight: 700; color: var(--muted); letter-spacing: .08em; }
+.seg { display: flex; gap: 3px; padding: 3px; background: var(--surface-2); border: 1px solid var(--rule); border-radius: 10px; }
+.seg button { flex: 1 1 0; min-width: 0; border: 0; background: transparent; color: var(--muted); padding: 7px 4px; border-radius: 7px; cursor: pointer; font-weight: 500; font-size: .88rem; line-height: 1.25; }
+.seg button small { display: block; font-size: .7rem; opacity: .85; }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 700; box-shadow: 0 1px 2px rgba(0,0,0,.14), 0 0 0 1px var(--rule); }
+.seg.small button { font-size: .8rem; padding: 5px 6px; }
+select { width: 100%; padding: 9px 10px; border-radius: 9px; border: 1px solid var(--rule); background: var(--surface); }
+textarea { width: 100%; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--rule); background: var(--surface-2); font-family: var(--font-mono); font-size: .82rem; resize: vertical; }
+.toggles { display: grid; gap: 4px; }
+.tgl { display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: .9rem; padding: 4px 0; }
+.tgl input { appearance: none; width: 36px; height: 20px; border-radius: 999px; background: var(--rule); position: relative; flex: none; cursor: pointer; transition: background .15s; margin: 0; }
+.tgl input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 2px rgba(0,0,0,.3); transition: transform .15s; }
+.tgl input:checked { background: var(--accent); }
+.tgl input:checked::after { transform: translateX(16px); }
+.tune { border: 1px solid var(--rule); border-radius: 10px; padding: 8px 12px; background: var(--surface-2); }
+.tune summary { cursor: pointer; font-size: .86rem; font-weight: 500; }
+.tune-state { color: var(--muted); font-weight: 400; }
+.tune[open] summary { margin-bottom: 8px; }
+.tune-grid { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; }
+.tune-grid label { font-size: .84rem; }
+.tune-grid output { font-family: var(--font-mono); font-size: .8rem; font-variant-numeric: tabular-nums; color: var(--accent); text-align: right; }
+.tune-grid input[type=range] { grid-column: 1 / -1; width: 100%; margin: 0 0 8px; accent-color: var(--accent); }
+.tune-grid .tune-full { grid-column: 1 / -1; }
+.tune-grid .label.tune-full { margin-top: 4px; }
+.tune .sub { margin-top: 8px; }
+.deeper { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: .82rem; }
+.deeper .spinner { width: 14px; height: 14px; }
+.proof { display: inline-block; font-size: .72rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); margin-right: 4px; }
+.aiinfo { font-size: .82rem; color: var(--muted); background: var(--surface-2); border-radius: 10px; padding: 8px 12px; font-variant-numeric: tabular-nums; }
+.aiinfo b { color: var(--ink); }
+
+.pos-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.card { border: 1px solid var(--rule); border-radius: var(--r); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; background: var(--surface); }
+.card.k-win { border-color: color-mix(in srgb, var(--win) 40%, var(--rule)); }
+.card.k-lose { border-color: color-mix(in srgb, var(--lose) 40%, var(--rule)); }
+.card-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pill { font-size: .72rem; font-weight: 700; padding: 2px 9px; border-radius: 999px; letter-spacing: .06em; white-space: nowrap; }
+.pill.win { background: var(--win-soft); color: var(--win); }
+.pill.lose { background: var(--lose-soft); color: var(--lose); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.mute { background: var(--surface-2); color: var(--muted); }
+.card h3 { margin: 0; font-size: 1rem; font-weight: 700; }
+.card p { margin: 0; font-size: .88rem; color: var(--muted); }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; max-height: 260px; overflow-y: auto; }
+.steps button { width: 100%; display: grid; grid-template-columns: 2.2em 14px 3.2em minmax(0, 1fr); gap: 8px; align-items: center; text-align: left; border: 0; background: transparent; padding: 4px 6px; border-radius: 7px; cursor: pointer; font-size: .86rem; }
+.steps button:hover { background: var(--surface-2); }
+.steps button.cur { background: var(--accent-soft); }
+.steps .n { font-family: var(--font-mono); color: var(--muted); font-size: .78rem; text-align: right; font-variant-numeric: tabular-nums; }
+.steps .co { font-family: var(--font-mono); font-weight: 700; }
+.steps .tg { color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; flex: none; }
+.dot.b { background: #1b1b1b; box-shadow: 0 0 0 1.5px var(--dot-ring); }
+.dot.w { background: #f4f3ee; box-shadow: 0 0 0 1px #9c998e; }
+.loading { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: .9rem; padding: 8px 0; }
+.spinner { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--rule); border-top-color: var(--accent); animation: spin .8s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.progress { height: 6px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.progress i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .2s; }
+
+.moments { display: grid; gap: 8px; }
+.moment { border: 1px solid var(--rule); border-radius: var(--r); padding: 10px 12px; display: grid; gap: 6px; }
+.moment .mh { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: .9rem; }
+.moment .mh .co { font-family: var(--font-mono); font-weight: 700; }
+.moment p { margin: 0; font-size: .86rem; color: var(--muted); }
+.who { font-size: .72rem; color: var(--muted); border: 1px solid var(--rule); border-radius: 999px; padding: 0 7px; }
+.kifu { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 3px; }
+.kifu button { display: flex; align-items: center; gap: 5px; padding: 3px 6px; border: 1px solid transparent; border-radius: 7px; background: var(--surface-2); cursor: pointer; font-family: var(--font-mono); font-size: .76rem; font-variant-numeric: tabular-nums; }
+.kifu button .kn { color: var(--muted); min-width: 1.6em; text-align: right; }
+.kifu button.cur { border-color: var(--accent); background: var(--accent-soft); }
+.kifu button.m-blunder { background: var(--lose-soft); }
+.kifu button.m-miss { background: var(--warn-soft); }
+.kifu button.m-lost { background: var(--surface-2); text-decoration: underline dotted; }
+.kifu .mk { margin-left: auto; font-weight: 700; }
+.kifu .m-blunder .mk { color: var(--lose); }
+.kifu .m-miss .mk { color: var(--warn); }
+.empty { color: var(--muted); font-size: .88rem; padding: 6px 0; }
+details.io summary { cursor: pointer; font-size: .88rem; color: var(--muted); }
+details.io[open] { display: grid; gap: 8px; }
+
+.pz-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pz-head h3 { margin: 0; font-family: var(--font-display); font-size: 1.15rem; }
+.pz-msg { padding: 10px 12px; border-radius: 10px; font-size: .92rem; background: var(--surface-2); }
+.pz-msg.ok { background: var(--win-soft); color: var(--win); font-weight: 700; }
+.pz-msg.ng { background: var(--lose-soft); color: var(--lose); }
+.stats { font-size: .82rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.help h3 { font-family: var(--font-display); font-size: 1rem; margin: 6px 0 0; }
+.help p, .help li { font-size: .88rem; color: var(--ink); margin: 0; }
+.help ul { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; }
+.help dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; font-size: .88rem; }
+.help dt { font-weight: 700; white-space: nowrap; }
+.help dd { margin: 0; color: var(--muted); }
+.diagrams { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.diagrams figure { margin: 0; display: grid; gap: 4px; justify-items: center; }
+.diagrams canvas { width: 100%; max-width: 140px; aspect-ratio: 1; border-radius: 6px; }
+.diagrams figcaption { font-size: .8rem; font-weight: 700; }
+.openings { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 4px; }
+.openings button { border: 1px solid var(--rule); background: var(--surface); border-radius: 8px; padding: 5px 4px; cursor: pointer; display: grid; justify-items: center; gap: 2px; }
+.openings button:hover { border-color: var(--accent); }
+.openings canvas { width: 46px; height: 46px; }
+.openings span { font-family: var(--font-display); font-weight: 800; font-size: .9rem; }
+.openings small { font-size: .65rem; color: var(--muted); }
+.kbd { font-family: var(--font-mono); font-size: .78rem; border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; background: var(--surface-2); }
+
+.toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%) translateY(20px); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: .9rem; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 50; max-width: calc(100% - 32px); text-align: center; }
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+/* ホーム */
+.home-btn svg { width: 16px; height: 16px; }
+.top-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.home { display: grid; gap: 16px; padding-bottom: 8px; }
+.hero {
+  display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 28px; align-items: center;
+  padding: 24px; background: var(--surface); border: 1px solid var(--rule); border-radius: 18px; box-shadow: var(--shadow);
+}
+.hero-board { width: 100%; max-width: 300px; aspect-ratio: 1 / 1; border-radius: 10px; display: block;
+  box-shadow: 0 2px 3px rgba(40, 25, 5, .25), 0 14px 30px -12px rgba(40, 25, 5, .45); }
+.hero-text { display: grid; gap: 10px; min-width: 0; }
+.eyebrow { margin: 0; font-size: .74rem; font-weight: 700; letter-spacing: .12em; color: var(--muted); }
+.hero h2 { margin: 0; font-family: var(--font-display); font-weight: 800; font-size: clamp(1.45rem, 3vw, 2.1rem); line-height: 1.25; letter-spacing: .03em; text-wrap: balance; }
+.hero .desc { margin: 0; color: var(--muted); max-width: 34em; }
+.hero .meta-line { display: flex; gap: 6px; flex-wrap: wrap; }
+.hero .btn-row { margin-top: 6px; }
+.hero .btn-row > .btn { flex: 0 1 auto; min-width: 9.5em; padding-block: 11px; }
+.home-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.hcard {
+  appearance: none; text-align: left; display: grid; grid-template-rows: auto auto 1fr auto; gap: 6px; align-content: start;
+  padding: 16px; border-radius: 14px; border: 1px solid var(--rule); background: var(--surface); cursor: pointer; color: var(--ink);
+}
+.hcard:hover { border-color: var(--accent); }
+.hcard .hicon { width: 28px; height: 28px; color: var(--accent); }
+.hcard h3 { margin: 0; font-family: var(--font-display); font-weight: 800; font-size: 1.1rem; letter-spacing: .03em; }
+.hcard p { margin: 0; font-size: .85rem; color: var(--muted); }
+.hcard .meta { margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--rule); font-size: .78rem; color: var(--ink); font-variant-numeric: tabular-nums; }
+@media (max-width: 700px) {
+  .hero { grid-template-columns: minmax(0, 1fr); padding: 18px; gap: 18px; }
+  .hero-board { max-width: 260px; justify-self: center; }
+  .hero .btn-row > .btn { flex: 1 1 auto; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; } }
+@media (max-width: 520px) {
+  .brand h1 { font-size: 1.3rem; }
+  .tabs button { font-size: .8rem; }
+  .status .sub { display: none; }
+  .icon-btn { width: 36px; height: 36px; }
+}
+</style>
+
+<div class="shell">
+  <header class="top">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true">
+        <rect x="1" y="1" width="38" height="38" rx="7" fill="var(--board)"/>
+        <path d="M10 1v38M20 1v38M30 1v38M1 10h38M1 20h38M1 30h38" stroke="var(--board-line)" stroke-width="1" opacity=".55"/>
+        <circle cx="15" cy="15" r="6.5" fill="#151515"/><circle cx="25" cy="25" r="6.5" fill="#f4f2ea" stroke="#a9a598" stroke-width=".8"/>
+        <circle cx="25" cy="15" r="6.5" fill="#151515"/>
+      </svg>
+      <div>
+        <h1>五目並べ道場</h1>
+        <p>ローカルAIと対局し、勝ち筋と負け筋を一手ずつ確かめる</p>
+      </div>
+    </div>
+    <div class="top-right">
+      <button class="btn small home-btn" id="btn-home" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2 2.5 11.1l1.3 1.5L5 11.6V20h5.5v-5.5h3V20H19v-8.4l1.2 1 1.3-1.5z"/></svg>ホーム</button>
+      <div class="chips" id="chips"></div>
+    </div>
+  </header>
+
+  <section class="home" id="home" aria-label="ホーム">
+    <div class="hero">
+      <canvas class="hero-board" id="hero-board" aria-label="現在の対局の盤面"></canvas>
+      <div class="hero-text">
+        <p class="eyebrow" id="hero-eyebrow"></p>
+        <h2 id="hero-title"></h2>
+        <p class="desc" id="hero-desc"></p>
+        <div class="meta-line" id="hero-meta"></div>
+        <div class="btn-row" id="hero-actions"></div>
+      </div>
+    </div>
+    <div class="home-grid" id="home-grid">
+      <button class="hcard" data-go="play">
+        <svg class="hicon" viewBox="0 0 28 28" aria-hidden="true"><circle cx="10" cy="11" r="6.5"/><circle cx="18" cy="17" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+        <h3>対局</h3><p>ローカルAIと打ちます。強さは5段階、自由ルールと連珠に対応。</p><span class="meta" id="hc-play"></span>
+      </button>
+      <button class="hcard" data-go="analyze">
+        <svg class="hicon" viewBox="0 0 28 28" aria-hidden="true"><path d="M12 3a9 9 0 0 1 7.1 14.5l5.7 5.7-2 2-5.7-5.7A9 9 0 1 1 12 3zm0 3a6 6 0 1 0 0 12 6 6 0 0 0 0-12z"/></svg>
+        <h3>検討</h3><p>今の局面から、勝ち筋と負け筋を一手ずつ再生します。</p><span class="meta" id="hc-analyze"></span>
+      </button>
+      <button class="hcard" data-go="review">
+        <svg class="hicon" viewBox="0 0 28 28" aria-hidden="true"><path d="M14 4a10 10 0 1 1-9.5 13.1l2.8-1A7 7 0 1 0 8 9.6L11 12.5H3V4.5l2.9 2.9A10 10 0 0 1 14 4zm-1.5 5h3v5.4l3.6 3.6-2.1 2.1-4.5-4.5z"/></svg>
+        <h3>振り返り</h3><p>対局を分析し、敗着と勝ちを逃した手を見つけます。</p><span class="meta" id="hc-review"></span>
+      </button>
+      <button class="hcard" data-go="puzzle">
+        <svg class="hicon" viewBox="0 0 28 28" aria-hidden="true"><path d="M4 4h20v20H4zm3 3v14h14V7zm2 6h10v2H9zm4-4h2v10h-2z" opacity=".35"/><circle cx="14" cy="14" r="4.2"/></svg>
+        <h3>詰め問題</h3><p>四追い・三四追いの問題を実戦の形から作ります。</p><span class="meta" id="hc-puzzle"></span>
+      </button>
+      <button class="hcard" data-go="help">
+        <svg class="hicon" viewBox="0 0 28 28" aria-hidden="true"><path d="M5 4h7a3 3 0 0 1 2 .8A3 3 0 0 1 16 4h7v18h-7a2 2 0 0 0-2 2 2 2 0 0 0-2-2H5zm3 3v12h4.5l.5.1V7.5A.5.5 0 0 0 12.5 7zm12 0h-4.5a.5.5 0 0 0-.5.5v11.6l.5-.1H20z"/></svg>
+        <h3>解説</h3><p>禁じ手・用語・連珠の26の珠型をまとめています。</p><span class="meta">ルールの確認に</span>
+      </button>
+    </div>
+  </section>
+
+  <main class="layout" id="layout" hidden>
+    <section class="board-col" aria-label="盤面">
+      <div class="status" id="status" role="status" aria-live="polite"></div>
+      <div class="board-wrap" id="board-wrap"><canvas id="board" aria-label="15路の盤。クリックで石を置きます"></canvas></div>
+      <div class="under">
+        <div class="bar linebar" id="linebar" hidden>
+          <span class="ltitle" id="lb-title"></span>
+          <span class="grow"></span>
+          <button class="icon-btn" id="lb-first" aria-label="手順の最初"><svg viewBox="0 0 24 24"><path d="M6 5h2.2v14H6zM19 5v14L9.5 12z"/></svg></button>
+          <button class="icon-btn" id="lb-prev" aria-label="手順を一手戻す"><svg viewBox="0 0 24 24"><path d="M16.5 5v14L6 12z"/></svg></button>
+          <span class="pos" id="lb-pos"></span>
+          <button class="icon-btn" id="lb-next" aria-label="手順を一手進める"><svg viewBox="0 0 24 24"><path d="M7.5 5v14L18 12z"/></svg></button>
+          <button class="icon-btn" id="lb-last" aria-label="手順の最後"><svg viewBox="0 0 24 24"><path d="M15.8 5H18v14h-2.2zM5 5v14l9.5-7z"/></svg></button>
+          <button class="icon-btn" id="lb-auto" aria-label="自動再生"><svg viewBox="0 0 24 24"><path id="lb-auto-ico" d="M7.5 5v14L18 12z"/></svg></button>
+          <button class="icon-btn" id="lb-close" aria-label="手順の表示を閉じる"><svg viewBox="0 0 24 24"><path d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12 19 17.6 17.6 19 12 13.4 6.4 19 5 17.6 10.6 12 5 6.4z"/></svg></button>
+          <div class="note" id="lb-note"></div>
+          <div class="btn-row" style="width:100%;padding:0 4px 2px" id="lb-actions"><button class="btn small" id="lb-branch">この局面から対局する</button></div>
+        </div>
+        <div class="bar" id="navbar">
+          <button class="icon-btn" id="nv-first" aria-label="初手へ"><svg viewBox="0 0 24 24"><path d="M6 5h2.2v14H6zM19 5v14L9.5 12z"/></svg></button>
+          <button class="icon-btn" id="nv-prev" aria-label="一手戻る"><svg viewBox="0 0 24 24"><path d="M16.5 5v14L6 12z"/></svg></button>
+          <span class="pos" id="nv-pos"></span>
+          <button class="icon-btn" id="nv-next" aria-label="一手進む"><svg viewBox="0 0 24 24"><path d="M7.5 5v14L18 12z"/></svg></button>
+          <button class="icon-btn" id="nv-last" aria-label="最新の局面へ"><svg viewBox="0 0 24 24"><path d="M15.8 5H18v14h-2.2zM5 5v14l9.5-7z"/></svg></button>
+          <span class="grow"></span>
+          <button class="btn small" id="nv-branch" hidden>ここから打ち直す</button>
+          <button class="btn small" id="nv-reset" data-reset aria-label="対局をリセット"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 4a8 8 0 1 1-7.6 10.5l2-.7A5.9 5.9 0 1 0 7.8 7.8L10 10H4V4l2.3 2.3A8 8 0 0 1 12 4z"/></svg><span>リセット</span></button>
+        </div>
+        <div class="warns" id="warns"></div>
+      </div>
+    </section>
+
+    <aside class="panel" aria-label="操作パネル">
+      <nav class="tabs" role="tablist">
+        <button role="tab" data-tab="play" aria-selected="true">対局</button>
+        <button role="tab" data-tab="analyze" aria-selected="false">検討</button>
+        <button role="tab" data-tab="review" aria-selected="false">振り返り</button>
+        <button role="tab" data-tab="puzzle" aria-selected="false">詰め問題</button>
+        <button role="tab" data-tab="help" aria-selected="false">解説</button>
+      </nav>
+
+      <!-- 対局 -->
+      <section class="pane" id="pane-play" role="tabpanel">
+        <div class="block">
+          <h2 class="block-title">新しい対局</h2>
+          <div class="field"><span class="label">ルール</span>
+            <div class="seg" id="set-rule"><button data-v="0">自由ルール<small>禁じ手なし</small></button><button data-v="1">連珠<small>黒に禁じ手</small></button></div>
+          </div>
+          <div class="field"><span class="label">あなたの石</span>
+            <div class="seg" id="set-human"><button data-v="1">黒<small>先手</small></button><button data-v="2">白<small>後手</small></button></div>
+          </div>
+          <div class="field"><span class="label">AIの強さ</span>
+            <div class="seg" id="set-level"><button data-v="1">入門</button><button data-v="2">初級</button><button data-v="3">中級</button><button data-v="4">上級</button><button data-v="5">達人</button><button data-v="6">最強</button></div>
+            <p class="sub" id="level-desc"></p>
+            <details class="tune" id="tune">
+              <summary>強さを細かく調整する <span class="tune-state" id="tune-state"></span></summary>
+              <div class="tune-grid">
+                <label for="tn-time">1手に考える時間</label><output id="tn-time-v" for="tn-time"></output>
+                <input type="range" id="tn-time" min="0" max="14" step="1">
+                <label for="tn-depth">読みの深さ</label><output id="tn-depth-v" for="tn-depth"></output>
+                <input type="range" id="tn-depth" min="1" max="20" step="1">
+                <label for="tn-vcf">四追いを読む長さ</label><output id="tn-vcf-v" for="tn-vcf"></output>
+                <input type="range" id="tn-vcf" min="0" max="25" step="1">
+                <label for="tn-vct">三・四追いを読む長さ</label><output id="tn-vct-v" for="tn-vct"></output>
+                <input type="range" id="tn-vct" min="0" max="12" step="1">
+                <label for="tn-miss">ミスの多さ</label><output id="tn-miss-v" for="tn-miss"></output>
+                <input type="range" id="tn-miss" min="0" max="10" step="1">
+                <span class="label tune-full">相手の勝ち筋の確認</span>
+                <div class="seg small tune-full" id="tn-safety"><button data-v="0">しない</button><button data-v="1">四追い</button><button data-v="2">三四追い</button><button data-v="3">完全解析</button></div>
+              </div>
+              <p class="sub" id="tune-note">値を動かすと「カスタム」になります。対局の途中でも次の手から反映されます。</p>
+            </details>
+          </div>
+          <div class="field"><label class="label" for="set-opening">開局（珠型）</label>
+            <select id="set-opening"></select>
+          </div>
+          <button class="btn primary wide" id="btn-new">この設定で対局を始める</button>
+        </div>
+        <div class="block">
+          <h2 class="block-title">対局中</h2>
+          <div class="btn-row">
+            <button class="btn" id="btn-undo">待った</button>
+            <button class="btn" id="btn-hint">ヒント</button>
+            <button class="btn" id="btn-reset" data-reset>リセット</button>
+            <button class="btn danger" id="btn-resign">投了</button>
+          </div>
+          <div class="toggles">
+            <label class="tgl"><input type="checkbox" id="pref-warn"><span>勝ち筋・負け筋が生じたら知らせる</span></label>
+            <label class="tgl"><input type="checkbox" id="pref-forbidden"><span>禁じ手の点に印をつける（連珠）</span></label>
+            <label class="tgl"><input type="checkbox" id="pref-numbers"><span>石に手順の番号を表示</span></label>
+          </div>
+          <div class="aiinfo" id="ai-info"></div>
+        </div>
+      </section>
+
+      <!-- 検討 -->
+      <section class="pane" id="pane-analyze" role="tabpanel" hidden>
+        <div class="block">
+          <div class="pos-head">
+            <div>
+              <h2 class="block-title" id="an-title">局面の検討</h2>
+              <p class="sub" id="an-sub"></p>
+            </div>
+            <div class="seg small" id="an-persp" aria-label="どちらの立場で見るか"><button data-v="1">黒の立場</button><button data-v="2">白の立場</button></div>
+          </div>
+          <div id="an-body"></div>
+          <label class="tgl"><input type="checkbox" id="an-deep"><span>深く読む（数秒かかります）</span></label>
+          <p class="sub">盤の下の ◀ ▶ で局面を戻すと、その局面からの勝ち筋・負け筋を読み直します。</p>
+        </div>
+      </section>
+
+      <!-- 振り返り -->
+      <section class="pane" id="pane-review" role="tabpanel" hidden>
+        <div class="block">
+          <h2 class="block-title">対局の振り返り</h2>
+          <p class="sub">すべての局面で必勝手順の有無を調べ、敗着（相手に勝ち筋を与えた手）と勝ちを逃した手を探します。</p>
+          <label class="tgl"><input type="checkbox" id="rv-deep"><span>仕掛け（静かな一手からの勝ち）まで調べる<br><small class="sub">敗着をより早い段階で見つけますが、数分かかることがあります</small></span></label>
+          <button class="btn primary wide" id="btn-review">この対局を分析する</button>
+          <div id="rv-progress" hidden><div class="loading"><span class="spinner"></span><span id="rv-ptext">分析中</span></div><div class="progress"><i id="rv-pbar"></i></div></div>
+          <div id="rv-result"></div>
+        </div>
+        <div class="block">
+          <h2 class="block-title">棋譜</h2>
+          <div class="kifu" id="kifu"></div>
+          <details class="io">
+            <summary>棋譜の書き出し・読み込み</summary>
+            <textarea id="kifu-text" rows="3" spellcheck="false" aria-label="棋譜"></textarea>
+            <div class="btn-row"><button class="btn small" id="btn-copy">コピー</button><button class="btn small" id="btn-load">この棋譜を読み込む</button></div>
+            <p class="sub" id="io-msg">座標を空白区切りで並べた形式です（例：h8 h9 i9）。</p>
+          </details>
+        </div>
+      </section>
+
+      <!-- 詰め問題 -->
+      <section class="pane" id="pane-puzzle" role="tabpanel" hidden>
+        <div class="block">
+          <h2 class="block-title">詰め問題</h2>
+          <p class="sub">AIが実戦の形から問題を作ります。攻める側の手番で、決められた手数以内に五を作ってください。受けはAIが担当します。</p>
+          <div class="field"><span class="label">種類</span>
+            <div class="seg" id="pz-kind"><button data-v="vcf">四追い<small>四だけで攻める</small></button><button data-v="vct">三・四追い<small>三も使って攻める</small></button></div>
+          </div>
+          <div class="field"><span class="label">長さ</span>
+            <div class="seg" id="pz-len"><button data-v="2">3手</button><button data-v="3">5手</button><button data-v="4">7手</button><button data-v="5">9手以上</button></div>
+          </div>
+          <p class="sub">ルールは対局の設定に合わせます（現在：<b id="pz-rule"></b>）。</p>
+          <button class="btn primary wide" id="btn-pz-new">問題を作る</button>
+        </div>
+        <div class="block" id="pz-play"></div>
+      </section>
+
+      <!-- 解説 -->
+      <section class="pane help" id="pane-help" role="tabpanel" hidden>
+        <div class="block">
+          <h2 class="block-title">使い方</h2>
+          <ul>
+            <li><b>対局</b>：設定を選んで「対局を始める」。盤の交点をクリック（タップ）すると石を置きます。</li>
+            <li><b>検討</b>：表示中の局面について、あなたの<b>勝ち筋</b>と<b>負け筋</b>をAIが読みます。「盤上で順に見る」で一手ずつ再生できます。</li>
+            <li><b>局面の移動</b>：盤の下の ◀ ▶（キーボードの <span class="kbd">←</span> <span class="kbd">→</span>）で過去の局面に戻れます。戻った局面から「ここから打ち直す」もできます。</li>
+            <li><b>振り返り</b>：対局後に分析すると、敗着や勝ちを逃した手を一覧にし、その場面の手順を再生できます。</li>
+            <li><b>詰め問題</b>：四追い・三四追いの問題を自動で作ります。</li>
+            <li>AIはすべてこの端末の中で動きます。インターネットに接続しなくても使えます。</li>
+            <li><b>AIの強さ</b>：入門〜最強の6段階から選べます。「強さを細かく調整する」で、考える時間・読みの深さ・ミスの多さなどを個別に変えられます。</li>
+            <li><b>最強</b>：必勝を証明できればその手順で勝ち切り、相手の必勝が証明された手は打ちません。序盤のように証明しきれない局面では、最も深い読みで最善と判断した手を選びます。</li>
+          </ul>
+        </div>
+        <div class="block">
+          <h2 class="block-title">ルール</h2>
+          <dl>
+            <dt>自由ルール</dt><dd>縦・横・斜めのどれかに、先に5つ以上並べた方が勝ち。禁じ手はありません（先手の黒がかなり有利です）。</dd>
+            <dt>連珠</dt><dd>黒だけに禁じ手があり、三三・四四・長連（6つ以上）は打てません。黒はちょうど5つで勝ち、白は長連でも勝ちです。五と禁じ手が同時にできるときは五が優先します。白は黒を禁じ手の点でしか受けられない形に追い込んで勝つこともできます。</dd>
+          </dl>
+          <div class="diagrams" id="diagrams"></div>
+        </div>
+        <div class="block">
+          <h2 class="block-title">用語</h2>
+          <dl>
+            <dt>四</dt><dd>あと1手で五になる形。相手はすぐ止める必要があります。</dd>
+            <dt>活四</dt><dd>両端が空いた四。どちらかで五になるので止められません。</dd>
+            <dt>三（活三）</dt><dd>あと1手で活四になる形。放置すると負けます。</dd>
+            <dt>四三</dt><dd>四と三を同時に作る手。連珠の黒の基本の勝ち方です。</dd>
+            <dt>四追い</dt><dd>VCF。四を打ち続けて勝つ手順。相手は止め続けるしかありません。</dd>
+            <dt>三・四追い</dt><dd>VCT。三と四で相手に受けを強い続けて勝つ手順。</dd>
+            <dt>仕掛け</dt><dd>それ自体は四でも三でもない静かな一手で、相手がどう受けても三・四追いが残るようにする手。四追い・三四追いより一手早く勝ち負けが決まります。</dd>
+            <dt>証明済み</dt><dd>受け方のすべての受けを調べ、どう受けても勝ちが変わらないことを確かめた手順。</dd>
+            <dt>勝ち筋</dt><dd>この局面から、あなたが勝つ手順。</dd>
+            <dt>負け筋</dt><dd>この局面から、あなたが負けてしまう手順（相手の狙い）。</dd>
+          </dl>
+        </div>
+        <div class="block">
+          <h2 class="block-title">珠型（連珠の26の開局）</h2>
+          <p class="sub">黒1を天元、白2をその隣（直接打ち）か斜め（間接打ち）に置き、黒3の位置で26通りに分かれます。押すとその形から対局を始めます。</p>
+          <div class="openings" id="openings"></div>
+        </div>
+      </section>
+    </aside>
+  </main>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script id="engine-src">
+/*ENGINE*/
+</script>
+<script>
+/*APP*/
+</script>

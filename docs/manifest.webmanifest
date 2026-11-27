@@ -1,0 +1,16 @@
+{
+  "name": "五目並べ道場",
+  "short_name": "五目並べ道場",
+  "description": "オフラインで動く五目並べ・連珠の練習アプリ。ローカルAIとの対局、勝ち筋・負け筋の検討、振り返り、詰め問題。",
+  "lang": "ja",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#e7eae6",
+  "theme_color": "#2a4a7b",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
